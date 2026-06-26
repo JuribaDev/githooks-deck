@@ -476,6 +476,11 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
   font-size:13px;letter-spacing:.04em;color:var(--muted);direction:rtl}
 .gateflow b{color:var(--brand);font-weight:600}
 </style>
+<!-- Phone remote (optional, offline-graceful) — added by enable_remote.py -->
+<link rel="stylesheet" href="assets/remote/presenter-remote.css" />
+<script defer src="assets/remote/qrcode.min.js"></script>
+<script defer src="assets/remote/presentation-api.js"></script>
+<script defer src="assets/remote/presenter-remote.js"></script>
 </head>
 <body>
 
@@ -814,6 +819,10 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
   </div>
 </div>
 <button class="helpBtn" id="helpBtn" type="button" aria-label="اختصارات العرض">؟</button>
+<button class="shareBtn" id="shareBtn" type="button" aria-label="ريموت · مشاركة العرض">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.2" r="2.3"/><circle cx="6" cy="12" r="2.3"/><circle cx="18" cy="18.8" r="2.3"/><path d="M8.1 10.9 15.9 6.5M8.1 13.1 15.9 17.5"/></svg>
+</button>
+
 
 <script>
 (function(){

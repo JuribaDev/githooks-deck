@@ -1,0 +1,9 @@
+.git
+node_modules
+docs
+.claude
+AGENTS.md
+CLAUDE.md
+**/.DS_Store
+.dokploy.yaml
+.dokploy.yaml.local
