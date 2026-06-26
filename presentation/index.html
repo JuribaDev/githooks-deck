@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#00131F" />
+<title>كيف نستفيد من Git Hooks؟ · وثبة</title>
+<link rel="icon" type="image/png" href="assets/favicon.png" />
+<link rel="apple-touch-icon" href="assets/favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{
+  /* ===== Wathba design tokens — sourced from wathba.sa ===== */
+  --ink:#111113;          /* primary text on light slides */
+  --ink-soft:#55534E;     /* secondary text, ledes */
+  --muted:#8A877F;        /* mono labels, units, captions */
+  --hair:#E5E1D7;         /* hairlines, card borders */
+  --paper:#FFFFFF;        /* light slide background */
+  --cream:#F5F3EE;        /* warm section / cover tint, text on dark */
+  --brand:#FF5B05;        /* WATHBA vermilion — the primary accent */
+  --brand-press:#E04E00;  /* darker orange for depth / hover */
+  --brand-soft:#FFE9DC;   /* soft orange fill */
+  --on-brand:#0A0A0A;     /* text that sits on an orange fill (near-black) */
+  --dark:#00131F;         /* deep navy — dark slides & dividers */
+  --dark-2:#00233A;       /* secondary navy — panels, dark cards */
+  --line-dark:rgba(245,243,238,.15); /* hairline on dark surfaces */
+  --slide-w:1920px;
+  --slide-h:1080px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--paper);color:var(--ink);font-family:"Noto Kufi Arabic","Segoe UI",system-ui,sans-serif;overflow:hidden;transition:background-color .55s ease}
+body{display:flex;align-items:center;justify-content:center}
+body[data-bg="dark"]{background:var(--dark)}
+body[data-bg="brand"]{background:var(--brand)}
+body[data-bg="cover"]{background:var(--dark)}
+body[data-bg="light"]{background:var(--cream)}
+.stage{position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center}
+.deck{position:relative;width:var(--slide-w);height:var(--slide-h);transform-origin:center center;background:var(--paper);box-shadow:0 40px 120px rgba(0,19,31,.55)}
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .6s ease;background:var(--paper);overflow:hidden}
+.slide.is-active{opacity:1;visibility:visible;z-index:2}
+.slide.dark{background:var(--dark);color:var(--cream)}
+.slide.brand{background:var(--brand);color:var(--on-brand)}
+
+/* ===== Brand wordmark (typographic lockup — وثبة + orange swoosh) =====
+   Self-contained: renders the wathba wordmark in Noto Kufi with the signature
+   vermilion brush-swoosh. Correct Arabic shaping is guaranteed because it uses
+   the page font (an <img> SVG can't load web fonts). To use the official mark,
+   drop logo-light.webp / logo-dark.webp into assets/ and swap these for <img>. */
+.brandmark{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:.9;direction:rtl;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.brandmark .wm{position:relative;display:inline-block}
+.brandmark .sw{display:block;width:100%;height:.22em;margin-top:.06em;overflow:visible}
+.brandmark .sw path{fill:none;stroke:var(--brand);stroke-width:8;stroke-linecap:round}
+.slide.dark .brandmark,.cover .brandmark,.divider .brandmark{color:var(--cream)}
+.slide.brand .brandmark{color:var(--on-brand)}
+.slide.brand .brandmark .sw path{stroke:var(--on-brand)}
+
+/* ===== Official brand marks (logo-light/dark.webp) — the default lockup =====
+   logo-light = white wordmark for dark/navy surfaces; logo-dark = ink wordmark
+   for light/cream & orange surfaces. The HUD carries both and shows the right
+   one per slide background. (The .brandmark above remains as a no-binary fallback.) */
+.hud img.logo,.cover img.coverlogo,.divider img.dlogo{height:auto;display:block}
+.hud img.logo{width:138px;top:56px;right:88px}
+.hud img.logo.on-dark{display:none}
+body[data-bg="dark"] .hud img.logo.on-light{display:none}
+body[data-bg="dark"] .hud img.logo.on-dark{display:block}
+.cover img.coverlogo{width:200px}
+.divider img.dlogo{width:182px}
+
+.hud{position:absolute;inset:0;pointer-events:none;z-index:5;width:1920px;height:1080px}
+.hud .logo{position:absolute;top:58px;right:88px;font-size:40px}
+.hud .eyebrow{position:absolute;top:70px;left:88px;font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft);direction:ltr;unicode-bidi:isolate;text-align:left;max-width:720px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:10px}
+.hud .eyebrow::before{content:"";display:inline-block;width:22px;height:2px;background:var(--brand);flex:none}
+.hud .counter{position:absolute;bottom:60px;left:88px;font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted);direction:ltr;unicode-bidi:isolate;text-align:left;white-space:nowrap;display:inline-flex;align-items:center;gap:10px}
+.hud .counter::before{content:"";display:inline-block;width:6px;height:6px;background:var(--brand);flex:none}
+.hud .url{position:absolute;bottom:60px;right:88px;font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted);direction:ltr;unicode-bidi:isolate;text-align:right;white-space:nowrap}
+.hud .rule{position:absolute;left:88px;right:88px;top:128px;height:1px;background:linear-gradient(90deg,transparent,var(--hair) 8%,var(--hair) 92%,transparent)}
+.slide.dark .hud .eyebrow,.slide.dark .hud .counter,.slide.dark .hud .url{color:#9FB4BF}
+.slide.dark .hud .rule{background:linear-gradient(90deg,transparent,var(--line-dark) 8%,var(--line-dark) 92%,transparent)}
+
+/* ===== COVER — dark navy hero, white headline + one orange accent ===== */
+.cover{position:absolute;inset:0;background:var(--dark);color:var(--cream);overflow:hidden;display:flex;flex-direction:column;justify-content:center;padding:0 130px}
+.cover .glow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 50% at 88% 18%,rgba(255,91,5,.16),transparent 60%),radial-gradient(ellipse 50% 40% at 6% 96%,rgba(0,35,58,.9),transparent 60%)}
+.cover .grid{position:absolute;inset:0;opacity:.05;pointer-events:none;background-image:linear-gradient(var(--cream) 1px,transparent 1px),linear-gradient(90deg,var(--cream) 1px,transparent 1px);background-size:64px 64px}
+.cover .coverlogo{position:absolute;top:64px;right:88px;font-size:46px;z-index:4}
+.cover .ribbon{position:absolute;top:78px;left:88px;font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:var(--brand);direction:ltr;unicode-bidi:isolate;display:inline-flex;align-items:center;gap:12px}
+.cover .ribbon::before{content:"";width:34px;height:2px;background:var(--brand)}
+.cover .title-block{position:relative;z-index:2;transform:translateY(34px);opacity:0;max-width:1480px}
+.cover.is-anim .title-block{animation:rise 1s .3s cubic-bezier(.2,.8,.2,1) forwards}
+.cover h1{font-size:138px;line-height:1.02;font-weight:800;letter-spacing:-.02em;color:#fff}
+.cover h1 .accent{color:var(--brand)}
+.cover .sub{position:relative;z-index:2;font-size:28px;line-height:1.7;color:#9FB4BF;margin-top:42px;max-width:1040px;opacity:0;transform:translateY(20px)}
+.cover.is-anim .sub{animation:rise .9s .85s cubic-bezier(.2,.8,.2,1) forwards}
+.cover .cta{position:relative;z-index:2;margin-top:54px;display:inline-flex;align-items:center;gap:14px;background:var(--brand);color:var(--on-brand);font-weight:700;font-size:22px;padding:18px 34px;border-radius:4px;opacity:0;transform:translateY(16px);align-self:flex-start;width:max-content}
+.cover.is-anim .cta{animation:rise .9s 1.1s cubic-bezier(.2,.8,.2,1) forwards}
+.cover .cta .ar{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:20px}
+.cover .meta{position:absolute;bottom:64px;left:88px;font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.3em;text-transform:uppercase;color:#6E8593;direction:ltr;unicode-bidi:isolate}
+.cover .urlc{position:absolute;bottom:64px;right:88px;font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.28em;color:#6E8593;direction:ltr;unicode-bidi:isolate}
+
+/* ===== SECTION DIVIDER — two flavours: solid orange (signature) or dark ===== */
+.divider{position:absolute;inset:0;background:var(--brand);color:var(--on-brand);overflow:hidden}
+.divider.navy{background:var(--dark);color:var(--cream)}
+.divider .grain{position:absolute;inset:0;opacity:.06;pointer-events:none;background-image:radial-gradient(rgba(0,0,0,.7) 1px,transparent 1px);background-size:4px 4px}
+.divider.navy .grain{background-image:radial-gradient(rgba(255,255,255,.6) 1px,transparent 1px)}
+.divider .dlogo{position:absolute;top:64px;right:88px;font-size:42px;color:var(--on-brand)}
+.divider.navy .dlogo{color:var(--cream)}
+.divider .top-en{position:absolute;top:74px;left:88px;font-family:"JetBrains Mono",monospace;font-size:18px;letter-spacing:.18em;text-transform:uppercase;color:var(--on-brand);direction:ltr;unicode-bidi:isolate;display:inline-flex;align-items:center;gap:14px}
+.divider.navy .top-en{color:var(--brand)}
+.divider .top-en .ar{font-family:"Noto Kufi Arabic",sans-serif;letter-spacing:0;text-transform:none;direction:rtl;font-size:17px;font-weight:500;opacity:.85}
+.divider .top-desc{position:absolute;top:160px;left:88px;width:780px;max-width:52%;font-size:27px;line-height:1.6;color:var(--on-brand);opacity:.9;direction:rtl;text-align:left}
+.divider.navy .top-desc{color:#C5D3DB;opacity:1}
+.divider .arabic-huge{position:absolute;bottom:80px;right:88px;font-family:"Noto Kufi Arabic",sans-serif;font-weight:900;font-size:248px;line-height:.8;letter-spacing:-.03em;color:var(--on-brand);transform:translateY(60px);opacity:0;text-align:right}
+.divider.navy .arabic-huge{color:#fff}
+.divider.is-anim .arabic-huge{animation:dividerRise 1.3s .25s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes dividerRise{to{transform:translateY(0);opacity:1}}
+.divider .top-en,.divider .top-desc{opacity:0;transform:translateY(18px)}
+.divider.is-anim .top-en{animation:rise .9s .85s cubic-bezier(.2,.8,.2,1) forwards}
+.divider.is-anim .top-desc{animation:rise .9s 1s cubic-bezier(.2,.8,.2,1) forwards}
+.divider .corner-mark{position:absolute;bottom:64px;left:88px;font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.3em;color:var(--on-brand);opacity:.7;text-transform:uppercase;direction:ltr;unicode-bidi:isolate}
+.divider.navy .corner-mark{color:#6E8593;opacity:1}
+
+/* ===== CONTENT — the workhorse ===== */
+.content{position:absolute;inset:0;padding:172px 110px 130px 110px;display:grid;grid-template-columns:1fr 1.05fr;gap:84px;align-items:start}
+.content.full{grid-template-columns:1fr}
+.content .left{padding-top:28px}
+.kicker{font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.28em;text-transform:uppercase;color:var(--brand);margin-bottom:24px;direction:ltr;unicode-bidi:isolate;text-align:right;display:inline-flex;align-items:center;gap:10px}
+.kicker::before{content:"";width:18px;height:2px;background:var(--brand)}
+.headline{font-size:66px;line-height:1.14;font-weight:800;color:var(--ink);letter-spacing:-.015em;max-width:820px}
+.slide.dark .headline{color:#fff}
+.headline .accent{color:var(--brand)}
+.headline .latin{font-family:"JetBrains Mono",monospace;font-weight:600;unicode-bidi:isolate;direction:ltr;display:inline-block;font-size:.86em;letter-spacing:-.01em}
+.lede{margin-top:34px;font-size:27px;line-height:1.72;color:var(--ink-soft);max-width:760px;font-weight:400}
+.slide.dark .lede{color:#C5D3DB}
+.lede strong{font-weight:700;color:var(--ink)}
+.slide.dark .lede strong{color:#fff}
+.pull{margin-top:44px;padding-right:24px;border-right:4px solid var(--brand);font-size:31px;line-height:1.5;color:var(--ink);max-width:700px;font-weight:600}
+.slide.dark .pull{color:#fff}
+/* Bidi protection — keep Latin/number runs LTR inside RTL parents */
+.ltr,.tag,.unit,.num,.statcell .n,.term .line,.token,.kpi .v,.nl .idx,.feat .ic,.callout .big{unicode-bidi:isolate}
+.bidi-ltr{unicode-bidi:isolate;direction:ltr;display:inline-block}
+
+/* reveal motion */
+.reveal{opacity:0;transform:translateY(28px)}
+.is-active .reveal{animation:rise .9s .25s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .reveal.d2{animation-delay:.45s}
+.is-active .reveal.d3{animation-delay:.65s}
+.is-active .reveal.d4{animation-delay:.85s}
+.is-active .reveal.d5{animation-delay:1.05s}
+@keyframes rise{to{transform:translateY(0);opacity:1}}
+
+/* ===== Numbered editorial list (signature) — 01/02/03 + hairlines ===== */
+.numlist{margin-top:8px;display:flex;flex-direction:column}
+.nl{display:flex;align-items:flex-start;gap:26px;padding:26px 0;border-bottom:1px solid var(--hair);opacity:0;transform:translateY(20px)}
+.nl:first-child{border-top:1px solid var(--hair)}
+.slide.dark .nl,.slide.dark .nl:first-child{border-color:var(--line-dark)}
+.is-active .nl{animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .nl:nth-child(1){animation-delay:.30s}
+.is-active .nl:nth-child(2){animation-delay:.45s}
+.is-active .nl:nth-child(3){animation-delay:.60s}
+.is-active .nl:nth-child(4){animation-delay:.75s}
+.is-active .nl:nth-child(5){animation-delay:.90s}
+.nl .idx{font-family:"JetBrains Mono",monospace;font-size:18px;font-weight:600;color:var(--brand);direction:ltr;flex:0 0 auto;padding-top:6px;min-width:36px}
+.nl .body{flex:1}
+.nl .t{font-size:28px;font-weight:700;color:var(--ink);line-height:1.3}
+.slide.dark .nl .t{color:#fff}
+.nl .d{font-size:20px;line-height:1.6;color:var(--ink-soft);margin-top:8px}
+.slide.dark .nl .d{color:#9FB4BF}
+
+/* ===== Split panel (signature) — dark navy vs solid orange ===== */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:30px;border-radius:6px;overflow:hidden;box-shadow:0 24px 70px rgba(0,19,31,.18)}
+.split .col{padding:46px 44px;min-height:560px;display:flex;flex-direction:column;opacity:0}
+.split .col.navy{background:var(--dark);color:var(--cream);transform:translateX(-24px)}
+.split .col.orange{background:var(--brand);color:var(--on-brand);transform:translateX(24px)}
+.is-active .split .col{animation:colIn .8s .35s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .split .col.orange{animation-delay:.5s}
+@keyframes colIn{to{opacity:1;transform:translateX(0)}}
+.split .ctop{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.24em;text-transform:uppercase;opacity:.7;direction:ltr;unicode-bidi:isolate}
+.split .ch{font-size:38px;font-weight:800;margin:12px 0 26px;letter-spacing:-.01em}
+.split .ci{display:flex;gap:18px;padding:16px 0;border-bottom:1px solid var(--line-dark);font-size:22px;line-height:1.4}
+.split .col.orange .ci{border-color:rgba(10,10,10,.16)}
+.split .ci:last-child{border-bottom:none}
+.split .ci .ix{font-family:"JetBrains Mono",monospace;font-size:14px;opacity:.6;flex:0 0 auto;padding-top:5px;direction:ltr}
+
+/* ===== Icon feature rows (signature) — orange outline icon + title + sub ===== */
+.features{margin-top:10px;display:flex;flex-direction:column}
+.feat{display:flex;align-items:center;gap:26px;padding:28px 4px;border-bottom:1px solid var(--hair);opacity:0;transform:translateY(18px)}
+.feat:first-child{border-top:1px solid var(--hair)}
+.slide.dark .feat,.slide.dark .feat:first-child{border-color:var(--line-dark)}
+.is-active .feat{animation:rise .7s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .feat:nth-child(1){animation-delay:.3s}.is-active .feat:nth-child(2){animation-delay:.44s}
+.is-active .feat:nth-child(3){animation-delay:.58s}.is-active .feat:nth-child(4){animation-delay:.72s}
+.feat .ic{flex:0 0 auto;width:60px;height:60px;border:2px solid var(--brand);border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--brand)}
+.feat .ic svg{width:30px;height:30px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.feat .body{flex:1}
+.feat .t{font-size:28px;font-weight:700;color:var(--ink)}
+.slide.dark .feat .t{color:#fff}
+.feat .d{font-size:20px;color:var(--ink-soft);margin-top:6px;line-height:1.55}
+.slide.dark .feat .d{color:#9FB4BF}
+
+/* ===== Stat grid — big numbers ===== */
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:24px}
+.statcell{background:var(--paper);border:1px solid var(--hair);border-radius:8px;padding:36px 38px;min-height:228px;display:flex;flex-direction:column;justify-content:space-between;opacity:0;transform:translateY(24px)}
+.slide.dark .statcell{background:var(--dark-2);border-color:var(--line-dark)}
+.is-active .statcell{animation:rise .55s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .statcell:nth-child(1){animation-delay:.35s}.is-active .statcell:nth-child(2){animation-delay:.48s}
+.is-active .statcell:nth-child(3){animation-delay:.61s}.is-active .statcell:nth-child(4){animation-delay:.74s}
+.statcell .n{font-weight:800;font-size:92px;line-height:1;color:var(--brand);letter-spacing:-.03em;direction:ltr;unicode-bidi:isolate}
+.statcell.ink .n{color:var(--ink)}
+.slide.dark .statcell.ink .n{color:#fff}
+.statcell .lbl{font-size:21px;color:var(--ink-soft);font-weight:500;line-height:1.4}
+.slide.dark .statcell .lbl{color:#9FB4BF}
+.statcell .unit{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--muted);letter-spacing:.18em;text-transform:uppercase;margin-top:6px}
+
+/* ===== Cards ===== */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:24px}
+.card{background:var(--paper);border:1px solid var(--hair);border-radius:8px;padding:34px 32px;opacity:0;transform:translateY(26px);display:flex;flex-direction:column}
+.card.brand{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+.card.navy{background:var(--dark);color:var(--cream);border-color:var(--dark)}
+.is-active .card{animation:rise .8s .35s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .card:nth-child(2){animation-delay:.5s}.is-active .card:nth-child(3){animation-delay:.62s}.is-active .card:nth-child(4){animation-delay:.74s}
+.card .ct{font-size:26px;font-weight:700;margin-bottom:12px;letter-spacing:-.01em}
+.card .cd{font-size:20px;line-height:1.6;color:var(--ink-soft)}
+.card.brand .cd,.card.navy .cd{color:inherit;opacity:.88}
+.card .ci{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:var(--brand);margin-bottom:14px;direction:ltr}
+.card.brand .ci,.card.navy .ci{color:inherit;opacity:.7}
+
+/* ===== KPI compare columns ===== */
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:24px}
+.col2{background:var(--paper);border:1px solid var(--hair);border-radius:8px;padding:28px 34px;opacity:0;transform:translateX(-26px)}
+.col2.r{transform:translateX(26px);background:var(--dark);color:var(--cream);border-color:var(--dark)}
+.is-active .col2{animation:colIn .8s .35s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .col2.r{animation-delay:.5s}
+.col2 .ctop{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+.col2.r .ctop{color:var(--brand)}
+.col2 .ch{font-weight:800;font-size:30px;margin:6px 0 18px}
+.kpi{display:flex;justify-content:space-between;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--hair)}
+.col2.r .kpi{border-color:var(--line-dark)}
+.kpi:last-child{border-bottom:none}
+.kpi .k{font-size:19px;color:var(--ink-soft)}
+.col2.r .kpi .k{color:#9FB4BF}
+.kpi .v{font-weight:800;font-size:30px;color:var(--ink);direction:ltr;unicode-bidi:isolate}
+.col2.r .kpi .v{color:#fff}
+.kpi .v.up{color:var(--brand)}
+
+/* ===== Tags / pills ===== */
+.tags{display:flex;gap:10px;margin-top:26px;flex-wrap:wrap}
+.tag{font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.06em;padding:8px 16px;border-radius:4px;background:var(--brand-soft);color:var(--brand-press);direction:ltr;unicode-bidi:isolate}
+.tag.solid{background:var(--brand);color:var(--on-brand)}
+.tag.ghost{background:transparent;border:1px solid var(--hair);color:var(--ink-soft)}
+
+/* ===== Callout — orange accent band ===== */
+.callout{margin-top:30px;background:var(--brand-soft);border-radius:8px;padding:34px 38px;display:flex;align-items:center;gap:30px;opacity:0;transform:translateY(22px)}
+.is-active .callout{animation:rise .8s .4s cubic-bezier(.2,.8,.2,1) forwards}
+.callout .big{font-weight:800;font-size:88px;line-height:1;color:var(--brand);letter-spacing:-.03em;direction:ltr;unicode-bidi:isolate;flex:0 0 auto}
+.callout .ct{font-size:24px;line-height:1.5;color:var(--ink);font-weight:600}
+
+/* ===== Terminal / code block (dev / vibe-coding aesthetic) ===== */
+.term{margin-top:26px;background:var(--dark);border:1px solid var(--dark-2);border-radius:8px;padding:26px 28px;font-family:"JetBrains Mono",monospace;font-size:17px;line-height:1.85;color:#C5D3DB;direction:ltr;unicode-bidi:isolate;text-align:left;overflow:hidden;position:relative}
+.term::before{content:"";position:absolute;top:18px;left:22px;width:9px;height:9px;border-radius:50%;background:#3a4a55;box-shadow:16px 0 0 #3a4a55,32px 0 0 #3a4a55}
+.term .hd{padding-left:64px;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line-dark);font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#6E8593}
+.term .line{opacity:0;transform:translateY(6px);display:block}
+.is-active .term .line{animation:rise .4s cubic-bezier(.2,.8,.2,1) forwards}
+.is-active .term .line:nth-child(2){animation-delay:.6s}.is-active .term .line:nth-child(3){animation-delay:.85s}
+.is-active .term .line:nth-child(4){animation-delay:1.1s}.is-active .term .line:nth-child(5){animation-delay:1.35s}.is-active .term .line:nth-child(6){animation-delay:1.6s}
+.term .pr{color:var(--brand)}
+.term .ok{color:#5BD08A}
+.term .cm{color:#6E8593}
+
+/* ===== Presenter chrome (speaker notes, dots, mobile nav, rotate hint) ===== */
+.notes{position:fixed;left:0;right:0;bottom:0;background:rgba(0,19,31,.97);color:var(--cream);font-family:"Noto Kufi Arabic",sans-serif;padding:22px 38px;font-size:18px;line-height:1.75;transform:translateY(100%);transition:transform .3s ease;z-index:50;max-height:36vh;overflow-y:auto;direction:rtl;border-top:3px solid var(--brand)}
+.notes.on{transform:translateY(0)}
+.notes .nh{font-family:"JetBrains Mono",monospace;font-size:13px;color:var(--brand);letter-spacing:.2em;text-transform:uppercase;margin-bottom:8px;direction:ltr}
+
+.progressDots{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:5px;z-index:60;padding:6px 12px;border-radius:999px;background:rgba(0,19,31,.08);backdrop-filter:blur(6px)}
+.pd{width:6px;height:6px;border-radius:50%;background:rgba(0,19,31,.25);transition:all .3s ease;cursor:pointer}
+.pd.on{background:var(--brand);width:20px;border-radius:6px}
+
+.mnav{position:fixed;inset:0;z-index:70;pointer-events:none;display:none;transition:opacity .4s ease}
+.mnav.show{display:block}
+.mnav.hidden{opacity:0}
+.mnav.hidden .mbtn,.mnav.hidden .mcount{pointer-events:none}
+.mnav .mbtn{position:absolute;pointer-events:auto;width:50px;height:50px;border-radius:50%;border:1px solid rgba(0,19,31,.10);background:rgba(255,255,255,.92);color:var(--ink);font-family:"JetBrains Mono",monospace;font-size:22px;font-weight:600;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,19,31,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .18s ease,background .25s ease,opacity .25s ease;padding:0;line-height:1}
+.mnav .mbtn.disabled{opacity:.32;pointer-events:none}
+.mnav .mcount{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;min-width:74px;height:34px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.85);color:var(--ink);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;border:1px solid rgba(0,19,31,.06);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);direction:ltr}
+.mnav.layout-side .mbtn.prev{right:max(10px,env(safe-area-inset-right));top:50%;transform:translateY(-50%)}
+.mnav.layout-side .mbtn.next{left:max(10px,env(safe-area-inset-left));top:50%;transform:translateY(-50%)}
+.mnav.layout-side .mbtn.prev:active{transform:translateY(-50%) scale(.9);background:rgba(255,255,255,1)}
+.mnav.layout-side .mbtn.next:active{transform:translateY(-50%) scale(.9);background:rgba(255,255,255,1)}
+.mnav.layout-side .mcount{left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%)}
+.mnav.layout-bottom .mbtn{bottom:max(22px,env(safe-area-inset-bottom))}
+.mnav.layout-bottom .mbtn.prev{right:calc(50% + 46px)}
+.mnav.layout-bottom .mbtn.next{left:calc(50% + 46px)}
+.mnav.layout-bottom .mbtn:active{transform:scale(.9);background:rgba(255,255,255,1)}
+.mnav.layout-bottom .mcount{left:50%;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 8px);transform:translateX(-50%)}
+
+.swipeHint{position:fixed;bottom:max(96px,calc(env(safe-area-inset-bottom) + 86px));left:50%;transform:translateX(-50%);z-index:69;pointer-events:none;display:none;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:rgba(245,243,238,.82);background:rgba(0,19,31,.5);padding:7px 16px;border-radius:999px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:swipeFade 4.6s ease forwards}
+@keyframes swipeFade{0%,70%{opacity:1}100%{opacity:0}}
+
+.rotateHint{position:fixed;inset:0;z-index:80;background:linear-gradient(160deg,#00233A 0%,#00131F 100%);color:var(--cream);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px;font-family:"Noto Kufi Arabic",sans-serif;direction:rtl}
+.rotateHint .ric{width:84px;height:84px;border:2px solid var(--brand);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:28px;animation:rotateNudge 2.4s ease-in-out infinite;transform-origin:center;color:var(--brand)}
+@keyframes rotateNudge{0%,60%,100%{transform:rotate(0)}30%{transform:rotate(-90deg)}}
+.rotateHint h3{font-size:28px;font-weight:800;color:#fff;margin-bottom:10px;letter-spacing:-.01em}
+.rotateHint p{font-size:15px;line-height:1.7;color:#9FB4BF;max-width:280px;margin-bottom:24px}
+.rotateHint button{margin-top:10px;background:var(--brand);border:none;color:var(--on-brand);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.24em;text-transform:uppercase;padding:13px 24px;border-radius:4px;cursor:pointer;-webkit-tap-highlight-color:transparent;font-weight:700}
+.rotateHint button:active{background:var(--brand-press)}
+
+/* Mobile / touch adjustments */
+@media (max-width:900px), (hover:none) and (pointer:coarse){
+  .progressDots{display:none}
+  .swipeHint{display:block}
+  .deck{box-shadow:0 14px 40px rgba(0,19,31,.32)}
+  .notes{font-size:14px;padding:14px 18px;max-height:50vh}
+  .notes .nh{font-size:11px}
+}
+body[data-rotated="1"] .rotateHint{display:none !important}
+body[data-rotated="1"] .mnav{display:none !important}
+body[data-rotated="1"] .deck{box-shadow:0 0 60px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.04)}
+body[data-rotated="1"] .swipeHint{display:block;top:50%;bottom:auto;left:max(18px,env(safe-area-inset-left));right:auto;transform-origin:center center;transform:translateY(-50%) rotate(-90deg);white-space:nowrap;font-size:9.5px;letter-spacing:.36em;padding:7px 14px}
+@media (max-width:768px) and (orientation:portrait){
+  .rotateHint:not(.dismissed){display:flex}
+}
+
+/* ============================================================
+   LIGHT-MODE DELIVERY — the wathba deck always ships light.
+   Every slide background is paper/cream; vermilion is the only
+   bold fill (dividers, one split half, emphasis), text is ink.
+   Navy is kept only as a token (favicon, thin accents); no dark
+   *surfaces* remain. Remove this block to restore the navy option.
+   ============================================================ */
+body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
+.slide.dark{background:var(--paper);color:var(--ink)}
+
+/* Cover → light */
+.cover{background:var(--cream);color:var(--ink)}
+.cover h1{color:var(--ink)}
+.cover .sub{color:var(--ink-soft)}
+.cover .meta,.cover .urlc{color:var(--muted)}
+.cover .glow{background:
+  radial-gradient(ellipse 58% 48% at 86% 16%,rgba(255,91,5,.16),transparent 62%),
+  radial-gradient(ellipse 46% 40% at 4% 98%,rgba(229,225,215,.75),transparent 60%)}
+.cover .grid{opacity:.045;background-image:
+  linear-gradient(var(--ink) 1px,transparent 1px),
+  linear-gradient(90deg,var(--ink) 1px,transparent 1px)}
+
+/* Any slide still carrying .dark renders as a light slide */
+.slide.dark .headline,.slide.dark .nl .t,.slide.dark .feat .t,.slide.dark .pull,
+.slide.dark .statcell.ink .n{color:var(--ink)}
+.slide.dark .lede,.slide.dark .nl .d,.slide.dark .feat .d,.slide.dark .statcell .lbl{color:var(--ink-soft)}
+.slide.dark .lede strong{color:var(--ink)}
+.slide.dark .hud .eyebrow,.slide.dark .hud .counter,.slide.dark .hud .url{color:var(--muted)}
+.slide.dark .hud .rule{background:linear-gradient(90deg,transparent,var(--hair) 8%,var(--hair) 92%,transparent)}
+.slide.dark .nl,.slide.dark .nl:first-child,.slide.dark .feat,.slide.dark .feat:first-child{border-color:var(--hair)}
+.slide.dark .statcell{background:var(--paper);border-color:var(--hair)}
+
+/* Split panel: the "negative" half is cream-bordered (was navy) */
+.split{box-shadow:0 18px 50px rgba(17,17,19,.10)}
+.split .col.navy{background:var(--cream);color:var(--ink);border:1.5px solid var(--hair)}
+.split .col.navy .ctop{color:var(--muted)}
+.split .col.navy .ci{border-color:var(--hair)}
+
+/* KPI compare emphasis: orange outline instead of a navy fill */
+.col2.r{background:var(--paper);color:var(--ink);border:2px solid var(--brand);box-shadow:0 18px 44px rgba(255,91,5,.12)}
+.col2.r .ctop{color:var(--brand)}
+.col2.r .ch{color:var(--ink)}
+.col2.r .kpi{border-color:var(--hair)}
+.col2.r .kpi .k{color:var(--ink-soft)}
+.col2.r .kpi .v{color:var(--ink)}
+.col2.r .kpi .v.up{color:var(--brand)}
+
+/* Cards: the emphasis card is orange (was navy) */
+.card.navy{background:var(--brand);color:var(--on-brand);border-color:var(--brand)}
+
+/* Terminal: a light code block */
+.term{background:#FBFAF6;border:1px solid var(--hair);color:var(--ink);box-shadow:0 12px 34px rgba(17,17,19,.06)}
+.term::before{background:#D7D2C6;box-shadow:16px 0 0 #D7D2C6,32px 0 0 #D7D2C6}
+.term .hd{color:var(--muted);border-bottom-color:var(--hair)}
+.term .cm{color:var(--muted)}
+.term .ok{color:#138A4E}
+.term .pr{color:var(--brand-press)}
+
+/* Presenter chrome → light */
+.notes{background:#FFFFFF;color:var(--ink);border-top:3px solid var(--brand);box-shadow:0 -14px 40px rgba(17,17,19,.14)}
+.notes .nh{color:var(--brand)}
+.rotateHint{background:linear-gradient(160deg,#FFFFFF,#F5F3EE)}
+.rotateHint h3{color:var(--ink)}
+.rotateHint p{color:var(--ink-soft)}
+
+/* ===== Shortcuts: the ? overlay + a small "?" affordance ===== */
+.helpBtn{position:fixed;bottom:14px;left:14px;z-index:65;width:34px;height:34px;border-radius:50%;
+  border:1px solid var(--hair);background:rgba(255,255,255,.92);color:var(--ink-soft);
+  font-family:"Noto Kufi Arabic",sans-serif;font-size:17px;font-weight:700;cursor:pointer;
+  box-shadow:0 8px 20px rgba(0,19,31,.12);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  display:flex;align-items:center;justify-content:center;line-height:1;padding:0;transition:transform .15s,color .2s,border-color .2s}
+.helpBtn:hover{color:var(--brand);border-color:var(--brand);transform:translateY(-1px)}
+.helpOverlay{position:fixed;inset:0;z-index:90;display:none;align-items:center;justify-content:center;
+  background:rgba(0,19,31,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);
+  direction:rtl;font-family:"Noto Kufi Arabic",sans-serif;padding:24px}
+.helpOverlay.on{display:flex}
+.helpOverlay .helpCard{background:#fff;border-radius:16px;border:1px solid var(--hair);
+  box-shadow:0 34px 100px rgba(0,19,31,.34);padding:32px 36px;width:min(540px,92vw);max-height:88vh;overflow:auto}
+.helpOverlay .hh{font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.22em;text-transform:uppercase;
+  color:var(--brand);border-bottom:1px solid var(--hair);padding-bottom:14px;margin-bottom:18px}
+.helpOverlay .hk{list-style:none;display:flex;flex-direction:column;gap:13px}
+.helpOverlay .hk li{display:flex;align-items:center;justify-content:space-between;gap:18px;font-size:19px;color:var(--ink)}
+.helpOverlay .kk{font-family:"JetBrains Mono",monospace;font-size:13px;background:#F4F1EA;border:1px solid var(--hair);
+  border-radius:6px;padding:7px 12px;color:var(--ink-soft);min-width:74px;text-align:center;direction:ltr;flex:none}
+.helpOverlay .hf{margin-top:20px;padding-top:14px;border-top:1px solid var(--hair);font-size:14px;color:var(--muted)}
+</style>
+
+<style>
+/* ===== Deck extension: semantic status + the pre-commit GATE (light) ===== */
+.term .bad{color:#CC3A2A}
+.term .arrow{color:#FF5B05}
+.cover h1{font-size:124px;line-height:1.12}
+
+.gatewrap{margin-top:30px}
+.gate{position:relative}
+.gate .track{position:relative;width:1700px;height:452px;margin:0 auto}
+.gate .rail{position:absolute;top:298px;left:120px;right:120px;height:0;border-top:2px dashed rgba(17,17,19,.18)}
+
+.gate .gn{position:absolute;top:224px;width:236px;height:150px;border-radius:12px;border:1.5px solid var(--hair);
+  background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:18px;z-index:3;box-shadow:0 12px 30px rgba(17,17,19,.05)}
+.gate .gn .ic{width:42px;height:42px;stroke-width:1.7;fill:none;stroke:var(--ink)}
+.gate .gn .nt{font-weight:700;font-size:23px;color:var(--ink);line-height:1.2}
+.gate .gn .ns{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);direction:ltr}
+.gate .agent{right:0;border-color:rgba(255,91,5,.55)}
+.gate .agent .ic{stroke:var(--brand)}
+.gate .saved{left:0;opacity:.5;transition:opacity .5s,border-color .5s,background .5s}
+#gate[data-phase="commit"] .saved{opacity:1;border-color:rgba(19,138,78,.5);background:#E9F8F0}
+#gate[data-phase="commit"] .saved .ic{stroke:#138A4E}
+#gate[data-phase="commit"] .saved .nt{color:#138A4E}
+
+.gate .hook{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:392px;height:424px;border-radius:16px;
+  border:1.5px solid rgba(255,91,5,.45);background:linear-gradient(180deg,#FFFFFF,#FBFAF6);
+  display:flex;flex-direction:column;align-items:center;padding:20px 22px 0;overflow:hidden;z-index:2;box-shadow:0 24px 60px rgba(255,91,5,.12)}
+.gate .hook .hl{font-family:"JetBrains Mono",monospace;font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--brand);direction:ltr}
+.gate .hook .hsub{font-size:15px;color:var(--ink-soft);margin-top:5px}
+.gate .tests{margin-top:18px;display:flex;flex-direction:column;gap:11px;width:100%}
+.gate .t{display:flex;align-items:center;justify-content:space-between;gap:12px;font-family:"JetBrains Mono",monospace;font-size:15px;
+  color:var(--ink-soft);background:#F4F1EA;border:1px solid var(--hair);border-radius:7px;padding:11px 14px;direction:ltr;transition:all .35s}
+.gate .t::after{content:"·";font-size:18px;color:var(--muted)}
+#gate[data-phase="run"] .t,#gate[data-phase="run2"] .t{border-color:rgba(255,91,5,.5);animation:gscan 1s ease-in-out infinite}
+#gate[data-phase="run"] .t::after,#gate[data-phase="run2"] .t::after{content:"…";color:var(--brand)}
+@keyframes gscan{0%,100%{background:#F4F1EA}50%{background:#FFE9DC}}
+#gate[data-phase="fail"] .t:nth-child(1),#gate[data-phase="reject"] .t:nth-child(1),
+#gate[data-phase="fail"] .t:nth-child(3),#gate[data-phase="reject"] .t:nth-child(3){border-color:rgba(19,138,78,.45);color:#138A4E;background:#E9F8F0}
+#gate[data-phase="fail"] .t:nth-child(1)::after,#gate[data-phase="reject"] .t:nth-child(1)::after,
+#gate[data-phase="fail"] .t:nth-child(3)::after,#gate[data-phase="reject"] .t:nth-child(3)::after{content:"\2713";color:#138A4E}
+#gate[data-phase="fail"] .t:nth-child(2),#gate[data-phase="reject"] .t:nth-child(2){border-color:rgba(204,58,42,.5);color:#CC3A2A;background:#FBE9E6}
+#gate[data-phase="fail"] .t:nth-child(2)::after,#gate[data-phase="reject"] .t:nth-child(2)::after{content:"\2715";color:#CC3A2A}
+#gate[data-phase="pass"] .t,#gate[data-phase="commit"] .t{border-color:rgba(19,138,78,.45);color:#138A4E;background:#E9F8F0}
+#gate[data-phase="pass"] .t::after,#gate[data-phase="commit"] .t::after{content:"\2713";color:#138A4E}
+
+.gate .barrier{position:absolute;left:0;right:0;top:262px;height:58px;
+  background:repeating-linear-gradient(45deg,var(--brand),var(--brand) 15px,#1a1a1a 15px,#1a1a1a 30px);
+  border-top:3px solid var(--brand);border-bottom:3px solid var(--brand);
+  transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s;z-index:3}
+.gate .barrier::after{content:"LOCKED";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:"JetBrains Mono",monospace;font-size:13px;letter-spacing:.3em;color:#fff;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,.45)}
+#gate[data-phase="fail"] .barrier,#gate[data-phase="reject"] .barrier{
+  background:repeating-linear-gradient(45deg,#CC3A2A,#CC3A2A 15px,#1a1a1a 15px,#1a1a1a 30px);border-color:#CC3A2A}
+#gate[data-phase="pass"] .barrier,#gate[data-phase="commit"] .barrier{transform:translateY(-264px);opacity:0}
+
+.gate .pkt{position:absolute;top:269px;left:1452px;width:128px;height:62px;border-radius:9px;background:var(--brand);color:var(--on-brand);
+  display:flex;align-items:center;justify-content:center;font-family:"JetBrains Mono",monospace;font-weight:700;font-size:15px;
+  box-shadow:0 12px 30px rgba(255,91,5,.35);transition:left .95s cubic-bezier(.5,.05,.25,1),background .4s,box-shadow .4s,color .4s;z-index:5;direction:ltr}
+.gate .pkt::before{content:"git commit"}
+#gate[data-phase="travel"] .pkt,#gate[data-phase="run"] .pkt,#gate[data-phase="fail"] .pkt,
+#gate[data-phase="travel2"] .pkt,#gate[data-phase="run2"] .pkt,#gate[data-phase="pass"] .pkt{left:1064px}
+#gate[data-phase="reject"] .pkt{left:1452px;animation:gshake .45s}
+#gate[data-phase="commit"] .pkt{left:262px;background:#138A4E;color:#fff;box-shadow:0 12px 34px rgba(19,138,78,.35)}
+@keyframes gshake{0%,100%{transform:translateX(0)}30%{transform:translateX(22px)}70%{transform:translateX(-12px)}}
+
+.gate .verdict{margin:14px auto 0;text-align:center;min-height:36px;font-size:23px;font-weight:700;opacity:0;transition:opacity .4s}
+#gate[data-phase="fail"] .verdict,#gate[data-phase="reject"] .verdict{opacity:1;color:#CC3A2A}
+#gate[data-phase="fail"] .verdict::before,#gate[data-phase="reject"] .verdict::before{content:"\2715  انمنع الحفظ — فيه اختبار ما نجح. صلّحه وعِد المحاولة."}
+#gate[data-phase="commit"] .verdict{opacity:1;color:#138A4E}
+#gate[data-phase="commit"] .verdict::before{content:"\2713  كل الاختبارات نجحت — انحفظ التغيير بأمان."}
+
+.gateflow{display:flex;justify-content:center;gap:18px;margin-top:8px;font-family:"JetBrains Mono",monospace;
+  font-size:13px;letter-spacing:.04em;color:var(--muted);direction:rtl}
+.gateflow b{color:var(--brand);font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="stage"><div class="deck" id="deck">
+
+<!-- 1 · COVER -->
+<section class="slide" data-slide="1" data-no-hud="true"
+  data-notes="الفكرة: نحط بوّابة فحص تلقائية تمنع حفظ أي كود قبل ما تنجح الاختبارات — مفيدة مرّة مع وكلاء الذكاء الاصطناعي. عرّف بالموضوع بجملة وانتقل.">
+  <div class="cover">
+    <div class="glow"></div>
+    <div class="grid"></div>
+    <img class="coverlogo" src="assets/logo-dark.webp" alt="وثبة" />
+    <div class="ribbon">GIT HOOKS · دليل لغير المبرمجين</div>
+    <div class="title-block">
+      <h1>لا تخلّي وكيلك يحفظ<br/><span class="accent">كود ما تأكّد منه</span>.</h1>
+    </div>
+    <p class="sub">دليل بسيط لغير المبرمجين: كيف تستخدم <span class="latin">Git Hooks</span> وتسوّي بوّابة فحص — ما يُحفظ أي تغيير إلا بعد ما تنجح كل الاختبارات.</p>
+    <div class="cta">يلا نبدأ خطوة خطوة <span class="ar">←</span></div>
+    <div class="meta">GUARDRAILS FOR AI · 2026</div>
+    <div class="urlc">WATHBA.SA</div>
+  </div>
+</section>
+
+<!-- 2 · THE PROBLEM (terminal) -->
+<section class="slide" data-slide="2" data-eyebrow="— المشكلة"
+  data-notes="المشكلة إن الوكيل يكتب ويحفظ بسرعة، ومرّة يخرّب اللي كان شغّال وأنت ما تنتبه. اعطِ مثال واقعي بسطر.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal">وكيلك سريع… لكن من يضمن إنه <span class="accent">ما يجيب فيك العيد؟</span></h2>
+      <p class="lede reveal d2">تطلب ميزة جديدة، فيكتب <strong>الوكيل</strong> (وكيل الذكاء الاصطناعي) الكود ويحفظه (<span class="latin">commit</span>) في ثواني. مرّة يشتغل، ومرّة <strong>يخرّب اللي كان شغّال</strong> — وما تدري إلا بعد ما يفوت الوقت.</p>
+      <p class="lede reveal d3">نبي حارس يوقف <strong>قبل الحفظ</strong>، مو بعده.</p>
+    </div>
+    <div class="right">
+      <div class="term">
+        <div class="hd">terminal — بدون حارس</div>
+        <span class="line"><span class="pr">$</span> git commit -m "ميزة جديدة"</span>
+        <span class="line"><span class="cm"># انحفظ التغيير على طول، بدون أي فحص</span></span>
+        <span class="line">[main 9f2c1a3] ميزة جديدة</span>
+        <span class="line"><span class="bad">&#10005; التطبيق وقف عن الشغل عند الناس</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 · ROADMAP -->
+<section class="slide" data-slide="3" data-eyebrow="— خريطة الطريق"
+  data-notes="ثلاث محطات. وضّح إننا بنبني الفهم على مراحل: وش هو Git، بعدها الخطّافات، بعدها نبني البوّابة عملي.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal">ثلاث محطات لين <span class="accent">تبني بوّابتك</span>.</h2>
+      <p class="lede reveal d2">بنبدأ من الصفر — ما يحتاج خبرة برمجة من قبل.</p>
+    </div>
+    <div class="right">
+      <div class="numlist">
+        <div class="nl"><div class="idx">01</div><div class="body"><div class="t">وش هو <span class="latin">Git</span>؟</div><div class="d">ووش الفرق بينه وبين <span class="latin">GitHub</span>.</div></div></div>
+        <div class="nl"><div class="idx">02</div><div class="body"><div class="t">وش هي <span class="latin">Git Hooks</span>؟</div><div class="d">الأوامر التلقائية اللي تسوّي الحارس.</div></div></div>
+        <div class="nl"><div class="idx">03</div><div class="body"><div class="t">كيف تبني البوّابة؟</div><div class="d">ثلاث خطوات تطلبها من وكيلك.</div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 · DIVIDER · Act 1 -->
+<section class="slide brand" data-slide="4" data-no-hud="true"
+  data-notes="فاصل القسم الأول. نفهم Git أول قبل الخطّافات.">
+  <div class="divider">
+    <div class="grain"></div>
+    <img class="dlogo" src="assets/logo-dark.webp" alt="وثبة" />
+    <div class="top-en">01 / 03 · What is Git<span class="ar">وش هو Git</span></div>
+    <div class="top-desc">قبل ما نبني الحارس، نفهم الأداة اللي يقوم عليها كل شي: <span class="latin">Git</span>.</div>
+    <div class="arabic-huge">آلة الزمن</div>
+    <div class="corner-mark">section · one</div>
+  </div>
+</section>
+
+<!-- 5 · WHAT IS GIT (features) -->
+<section class="slide" data-slide="5" data-eyebrow="— 1.1 · الفكرة"
+  data-notes="شبّه Git بآلة زمن: كل حفظ ياخذ صورة كاملة للمشروع. ثلاث قدرات: يسجّل، يرجّعك، ويشتغل بدون نت.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal"><span class="latin">Git</span> يشبه <span class="accent">آلة زمن</span> لمشروعك.</h2>
+      <p class="lede reveal d2">كل ما تحفظ، ياخذ <span class="latin">Git</span> «صورة» كاملة لمشروعك في تلك اللحظة. الصور تتجمّع وتصير تاريخ تقدر ترجع له.</p>
+    </div>
+    <div class="right">
+      <div class="features">
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <div class="body"><div class="t">يسجّل كل تغيير</div><div class="d">مين غيّر، وش غيّر، ومتى، وليه.</div></div></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4"/></svg></div>
+          <div class="body"><div class="t">يرجّعك بالزمن</div><div class="d">ارجع لأي نسخة قديمة في ثواني.</div></div></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M2 21h20"/></svg></div>
+          <div class="body"><div class="t">يشتغل على جهازك</div><div class="d">بدون إنترنت — النسخة كاملة عندك.</div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 · GIT vs GITHUB (split, full) -->
+<section class="slide" data-slide="6" data-eyebrow="— 1.2 · تفريق مهم"
+  data-notes="أكثر لخبطة عند المبتدئين. Git أداة على جهازك؛ GitHub موقع على النت مبني فوقها. وقّف عند العمود البرتقالي.">
+  <div class="content full">
+    <h2 class="headline reveal" style="max-width:1400px">هل <span class="latin">Git</span> هو <span class="latin">GitHub</span>؟ <span class="accent">لا أبد.</span></h2>
+    <div class="split">
+      <div class="col navy">
+        <div class="ctop">— الأداة</div>
+        <div class="ch"><span class="latin">Git</span></div>
+        <div class="ci"><span class="ix">01</span><span>يعيش على جهازك أنت.</span></div>
+        <div class="ci"><span class="ix">02</span><span>يشتغل بدون إنترنت أبد.</span></div>
+        <div class="ci"><span class="ix">03</span><span>هو اللي يحفظ ويسجّل (<span class="latin">commit</span>).</span></div>
+      </div>
+      <div class="col orange">
+        <div class="ctop">— المنصّة</div>
+        <div class="ch"><span class="latin">GitHub</span></div>
+        <div class="ci"><span class="ix">01</span><span>موقع على الإنترنت.</span></div>
+        <div class="ci"><span class="ix">02</span><span>عشان تشارك مشروعك وتاخذ منه نسخة احتياطية.</span></div>
+        <div class="ci"><span class="ix">03</span><span>مبني فوق <span class="latin">Git</span> — مو بديل عنه.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · WHAT IS A COMMIT (callout) -->
+<section class="slide" data-slide="7" data-eyebrow="— 1.3 · المصطلح"
+  data-notes="عرّف commit ببساطة: نقطة حفظ. شبّهها بحفظ اللعبة قبل مرحلة صعبة. الكلمة هذي محورية لللي بعدها.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal">الـ<span class="latin">commit</span> هو <span class="accent">نقطة حفظ</span>.</h2>
+      <p class="lede reveal d2">مثل «احفظ اللعبة» قبل مرحلة صعبة: كل <span class="latin">commit</span> صورة تقدر ترجع لها متى ما بغيت.</p>
+      <p class="lede reveal d3">وهنا بيت القصيد: <strong>ماذا لو نفحص الكود قبل كل صورة؟</strong></p>
+    </div>
+    <div class="right">
+      <div class="callout reveal d2"><div class="big latin">save</div>
+        <div class="ct">كل <span class="latin">commit</span> = صورة محفوظة. الفكرة كلها: ما نسمح بصورة إلا إذا المشروع سليم.</div></div>
+      <div class="tags reveal d3"><span class="tag">snapshot</span><span class="tag ghost">history</span><span class="tag solid">checkpoint</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 · DIVIDER · Act 2 -->
+<section class="slide brand" data-slide="8" data-no-hud="true"
+  data-notes="فاصل القسم الثاني: الخطّافات هي اللي تسوّي الحارس.">
+  <div class="divider">
+    <div class="grain"></div>
+    <img class="dlogo" src="assets/logo-dark.webp" alt="وثبة" />
+    <div class="top-en">02 / 03 · Git Hooks<span class="ar">الخطّافات</span></div>
+    <div class="top-desc">أوامر تشتغل تلقائي عند لحظات مهمة — أهمها لحظة قبل الحفظ.</div>
+    <div class="arabic-huge">الخطّافات</div>
+    <div class="corner-mark">section · two</div>
+  </div>
+</section>
+
+<!-- 9 · WHAT ARE HOOKS (features) -->
+<section class="slide" data-slide="9" data-eyebrow="— 2.1 · الفكرة"
+  data-notes="الخطّاف أمر يشغّله Git عنك عند حدث. عرّف «الاختبار» للناس غير التقنيين. ركّز على pre-commit لأنه مكان البوّابة. ملاحظة للعارض: يمكن تتخطّى الخطّاف بـ --no-verify، فالضمان «مفعّل افتراضي» مو «مستحيل تتخطّاه».">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal"><span class="latin">Git Hooks</span> = <span class="accent">أوامر تشتغل تلقائي</span>.</h2>
+      <p class="lede reveal d2">«الخطّاف» (<span class="latin">hook</span>) أمر يشغّله <span class="latin">Git</span> عنك عند حدث معيّن — بدون ما تتذكّره كل مرّة.</p>
+      <p class="lede reveal d3">و«الاختبار» (<span class="latin">test</span>) فحص صغير يشتغل تلقائي ويتأكّد ان كل ميزة في مشروعك باقي شغّالة.</p>
+    </div>
+    <div class="right">
+      <div class="features">
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+          <div class="body"><div class="t"><span class="latin">pre-commit</span> · الأهم</div><div class="d">يشتغل قبل الحفظ على طول — هنا نحط بوّابة الاختبارات.</div></div></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div>
+          <div class="body"><div class="t"><span class="latin">pre-push</span></div><div class="d">يشتغل قبل الرفع للمستودع البعيد (مثل <span class="latin">GitHub</span>).</div></div></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 9 9"/><path d="M3 12v5h5"/></svg></div>
+          <div class="body"><div class="t">تلقائي بالكامل</div><div class="d">يشتغل كل مرّة بدون ما تتذكّره — لا أنت ولا وكيلك.</div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 · THE GATE (animated signature) -->
+<section class="slide" data-slide="10" data-eyebrow="— 2.2 · البوّابة"
+  data-notes="الشريحة المحورية. الرسم يتحرّك لحاله: الوكيل يحاول يحفظ، الاختبارات تشتغل، تطيح فينمنع (الحاجز أحمر)، وبعد ما يصلّح تنجح فيرتفع الحاجز وينحفظ. خلّ الرسم يكمّل دورتين.">
+  <div class="content full">
+    <h2 class="headline reveal" style="max-width:1500px">البوّابة: <span class="accent">ما في حفظ قبل نجاح الاختبارات</span>.</h2>
+    <div class="gatewrap reveal d2">
+      <div class="gate" id="gate" data-phase="idle">
+        <div class="track">
+          <div class="rail"></div>
+          <div class="gn agent"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="11" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></svg><div class="nt">الوكيل الذكي</div><div class="ns">AI agent</div></div>
+          <div class="hook">
+            <div class="hl">pre-commit</div>
+            <div class="hsub">بوّابة الاختبارات</div>
+            <div class="tests">
+              <div class="t"><span>tests/login</span></div>
+              <div class="t"><span>tests/payment</span></div>
+              <div class="t"><span>tests/build</span></div>
+            </div>
+            <div class="barrier"></div>
+          </div>
+          <div class="gn saved"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg><div class="nt">انحفظ بأمان</div><div class="ns">committed</div></div>
+          <div class="pkt" id="pkt"></div>
+        </div>
+        <div class="verdict"></div>
+      </div>
+      <div class="gateflow"><span>يحاول يحفظ</span><span>←</span><span><b>الاختبارات تشتغل</b></span><span>←</span><span>نجحت؟ ينحفظ · طاحت؟ ينمنع</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 11 · DIVIDER · Act 3 -->
+<section class="slide brand" data-slide="11" data-no-hud="true"
+  data-notes="فاصل القسم الثالث: التطبيق العملي خطوة خطوة.">
+  <div class="divider">
+    <div class="grain"></div>
+    <img class="dlogo" src="assets/logo-dark.webp" alt="وثبة" />
+    <div class="top-en">03 / 03 · Setup<span class="ar">كيف نطبّقها</span></div>
+    <div class="top-desc">ثلاث خطوات عملية — اطلبها من وكيلك، هذي لغة يفهمها زين.</div>
+    <div class="arabic-huge">خطوة خطوة</div>
+    <div class="corner-mark">section · three</div>
+  </div>
+</section>
+
+<!-- 12 · SETUP STEPS — generic native git pre-commit, any language -->
+<section class="slide" data-slide="12" data-eyebrow="— 3.1 · الإعداد"
+  data-notes="ثلاث خطوات بالـpre-commit الأصلي بدون أي أداة زيادة — يشتغل بأي لغة. نبّه إن البوّابة تحتاج اختبارات موجودة أصلاً؛ إذا ما عنده يطلب من الوكيل يكتبها. لا تتعمّق بالأوامر؛ المهم التسلسل.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal">ابنِ البوّابة في <span class="accent">ثلاث خطوات</span>.</h2>
+      <p class="lede reveal d2">انسخ الخطوات لوكيلك زي ما هي — بينفّذها عنك. وإذا ما عندك اختبارات، اطلب منه يكتب اختبارات لأهم مزاياك أول.</p>
+      <div class="pull reveal d3">«حط أمر اختباراتي في خطّاف <span class="latin">pre-commit</span> عشان يشتغل قبل كل <span class="latin">commit</span>.»</div>
+    </div>
+    <div class="right">
+      <div class="numlist">
+        <div class="nl"><div class="idx">01</div><div class="body"><div class="t">افتح ملف الخطّاف</div><div class="d"><span class="latin">.git/hooks/pre-commit</span> — موجود في كل مستودع <span class="latin">git</span>، بأي لغة.</div></div></div>
+        <div class="nl"><div class="idx">02</div><div class="body"><div class="t">حط فيه أمر اختبارك</div><div class="d">أي أمر: <span class="latin">pytest</span> أو <span class="latin">go test</span> أو <span class="latin">npm test</span>… المهم يرجّع خطأ إذا طاح.</div></div></div>
+        <div class="nl"><div class="idx">03</div><div class="body"><div class="t">خلّه قابل للتنفيذ</div><div class="d"><span class="latin">chmod +x .git/hooks/pre-commit</span> — وخلاص، صار عندك حارس.</div></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 13 · IN ACTION (terminal) -->
+<section class="slide" data-slide="13" data-eyebrow="— 3.2 · أثناء العمل"
+  data-notes="ورّهم البوّابة وهي تشتغل: محاولة تطيح فتتمنّع، وبعد الإصلاح تنجح وتنحفظ. هذا يجسّد اللي شافوه في الرسم المتحرّك.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal">كذا تشتغل البوّابة <span class="accent">على أرض الواقع</span>.</h2>
+      <p class="lede reveal d2">أي محاولة تحفظ كود <strong>خربان</strong> تتمنّع تلقائي. الوكيل يصلّح، وبعدها تنجح وتنحفظ — بدون ما تتدخّل.</p>
+    </div>
+    <div class="right">
+      <div class="term">
+        <div class="hd">terminal — مع الحارس</div>
+        <span class="line"><span class="pr">$</span> git commit -m "إصلاح"</span>
+        <span class="line"><span class="cm"># pre-commit: تشغيل الاختبارات…</span></span>
+        <span class="line"><span class="bad">&#10005; 1 test failed — commit blocked</span></span>
+        <span class="line"><span class="cm"># الوكيل يصلّح ويعيد المحاولة</span></span>
+        <span class="line"><span class="pr">$</span> git commit -m "إصلاح"</span>
+        <span class="line"><span class="ok">&#10003; all tests passed — committed</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 14 · PAYOFF (compare) -->
+<section class="slide" data-slide="14" data-eyebrow="— 3.3 · النتيجة"
+  data-notes="النتيجة: بوّابة وحدة تغيّر طريقة الشغل. قارن بين الحالتين. العمود المميّز (مع البوّابة) هو المطلوب.">
+  <div class="content">
+    <div class="left">
+      <h2 class="headline reveal">بوّابة وحدة، <span class="accent">وراحة بال على طول</span>.</h2>
+      <p class="lede reveal d2">ما يتغيّر أسلوب شغلك مع الوكيل؛ اللي يتغيّر إن الكود الخربان ما عاد يعدّي.</p>
+    </div>
+    <div class="right">
+      <div class="compare">
+        <div class="col2"><div class="ctop">بدون بوّابة</div><div class="ch">شغل مكشوف</div>
+          <div class="kpi"><span class="k">الكود الخربان</span><span class="v">يتسلّل</span></div>
+          <div class="kpi"><span class="k">اكتشاف العطل</span><span class="v">متأخّر</span></div>
+          <div class="kpi"><span class="k">الإصلاح</span><span class="v">يدوي</span></div>
+        </div>
+        <div class="col2 r"><div class="ctop">مع البوّابة</div><div class="ch">شغل محروس</div>
+          <div class="kpi"><span class="k">الكود الخربان</span><span class="v up">ينمنع</span></div>
+          <div class="kpi"><span class="k">اكتشاف العطل</span><span class="v up">فوري</span></div>
+          <div class="kpi"><span class="k">الإصلاح</span><span class="v up">قبل الحفظ</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 15 · CLOSE (orange divider) -->
+<section class="slide brand" data-slide="15" data-no-hud="true"
+  data-notes="الختام. النداء: اطلب من وكيلك يضيف خطّاف pre-commit يشغّل الاختبارات. خلّ العنوان على الشاشة.">
+  <div class="divider">
+    <div class="grain"></div>
+    <img class="dlogo" src="assets/logo-dark.webp" alt="وثبة" />
+    <div class="top-en">start now<span class="ar">ابدأ الحين</span></div>
+    <div class="top-desc">قول لوكيلك: «حط خطّاف <span class="latin">pre-commit</span> يشغّل الاختبارات قبل كل <span class="latin">commit</span>». وخلّ الاختبارات تحرس كودك.</div>
+    <div class="arabic-huge">ابدأ الحين</div>
+    <div class="corner-mark">wathba.sa</div>
+  </div>
+</section>
+
+
+<!-- HUD overlay (inside .deck so it scales; auto-updated per slide; hidden on data-no-hud) -->
+<div class="hud" id="hud">
+  <img class="logo on-light" id="hudLogo" src="assets/logo-dark.webp" alt="وثبة" />
+  <img class="logo on-dark" src="assets/logo-light.webp" alt="وثبة" />
+  <div class="eyebrow" id="hudEyebrow">— 1.1 · الفكرة الأولى</div>
+  <div class="rule"></div>
+  <div class="counter" id="hudCounter">03 / 03</div>
+  <div class="url">WATHBA.SA</div>
+</div>
+</div></div><!-- /.deck /.stage -->
+
+<!-- Presenter chrome (body level, fixed to viewport) -->
+<div class="notes" id="notes">
+  <div class="nh" id="notesH">SPEAKER NOTES · شريحة 03</div>
+  <div id="notesBody"></div>
+</div>
+
+<div class="progressDots" id="dots"></div>
+
+<div class="mnav" id="mnav" aria-label="تنقّل الشرائح">
+  <button class="mbtn prev" id="mPrev" type="button" aria-label="السابق">›</button>
+  <button class="mbtn next" id="mNext" type="button" aria-label="التالي">‹</button>
+  <div class="mcount" id="mCount">01 / 03</div>
+</div>
+<div class="swipeHint" id="swipeHint">اسحب للتنقّل · swipe to navigate</div>
+
+<div class="rotateHint" id="rotateHint" role="dialog" aria-label="نصيحة العرض">
+  <div class="ric">⟳</div>
+  <h3>أفضل تجربة عرض</h3>
+  <p>اقلب الجهاز أفقيًا لمشاهدة الشرائح بحجم أكبر وأوضح.</p>
+  <button type="button" id="rotateDismiss">متابعة كما هو</button>
+</div>
+
+<!-- Shortcuts overlay (press ?) -->
+<div class="helpOverlay" id="help" role="dialog" aria-label="اختصارات العرض">
+  <div class="helpCard">
+    <div class="hh">اختصارات العرض · shortcuts</div>
+    <ul class="hk">
+      <li><span>الشريحة التالية</span><span class="kk">&larr;</span></li>
+      <li><span>الشريحة السابقة</span><span class="kk">&rarr;</span></li>
+      <li><span>الشريحة التالية</span><span class="kk">Space</span></li>
+      <li><span>ملاحظات المتحدّث</span><span class="kk">N</span></li>
+      <li><span>الأولى · الأخيرة</span><span class="kk">Home · End</span></li>
+      <li><span>هذه المساعدة</span><span class="kk">?</span></li>
+      <li><span>إغلاق</span><span class="kk">Esc</span></li>
+    </ul>
+    <div class="hf">على الجوال: اسحب يمين/يسار للتنقّل · انقر هنا للإغلاق</div>
+  </div>
+</div>
+<button class="helpBtn" id="helpBtn" type="button" aria-label="اختصارات العرض">؟</button>
+
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const hud=document.getElementById('hud');
+  const hudEyebrow=document.getElementById('hudEyebrow');
+  const hudCounter=document.getElementById('hudCounter');
+  const notes=document.getElementById('notes');
+  const notesH=document.getElementById('notesH');
+  const notesBody=document.getElementById('notesBody');
+  const dotsWrap=document.getElementById('dots');
+  const help=document.getElementById('help');
+  let cur=0;
+
+  slides.forEach((s,i)=>{
+    const d=document.createElement('div');
+    d.className='pd';
+    d.addEventListener('click',()=>go(i));
+    dotsWrap.appendChild(d);
+  });
+
+  const portraitMq=window.matchMedia('(max-width:900px) and (orientation:portrait)');
+  function scale(){
+    const stage=document.querySelector('.stage');
+    const w=stage.clientWidth, h=stage.clientHeight;
+    const deck=document.getElementById('deck');
+    if(portraitMq.matches){
+      const s=Math.min(h/1920, w/1080);
+      deck.style.transform='rotate(-90deg) scale('+s+')';
+      document.body.dataset.rotated='1';
+    } else {
+      const s=Math.min(w/1920, h/1080);
+      deck.style.transform='scale('+s+')';
+      if(document.body.dataset.rotated)delete document.body.dataset.rotated;
+    }
+  }
+  window.addEventListener('resize',scale);
+  window.addEventListener('orientationchange',()=>setTimeout(scale,160));
+  if(window.visualViewport){window.visualViewport.addEventListener('resize',scale)}
+  scale();
+
+  window.__deck_go=function(i){go(i)};
+  function go(i){
+    i=Math.max(0,Math.min(slides.length-1,i));
+    slides.forEach(s=>s.classList.remove('is-active'));
+    void slides[i].offsetWidth;
+    slides[i].classList.add('is-active');
+    cur=i;
+    updateHud();
+    updateDots();
+    if(i===0)document.querySelector('.cover').classList.add('is-anim');
+    document.querySelectorAll('.divider').forEach(d=>d.classList.remove('is-anim'));
+    const sl=slides[i];
+    document.body.setAttribute('data-bg', sl.classList.contains('brand') ? 'brand' : (sl.classList.contains('dark') ? 'dark' : (i===0 ? 'cover' : 'light')));
+    const div=sl.querySelector('.divider');
+    if(div){void div.offsetWidth;div.classList.add('is-anim')}
+  }
+
+  function updateHud(){
+    const s=slides[cur];
+    if(s.dataset.noHud==='true'){hud.style.display='none';return}
+    hud.style.display='block';
+    hudEyebrow.textContent=(s.dataset.eyebrow||'').replace(/^—\s*/,'').trim();
+    hudCounter.textContent=String(cur+1).padStart(2,'0')+' / '+String(slides.length).padStart(2,'0');
+    notesH.textContent='SPEAKER NOTES · شريحة '+String(cur+1).padStart(2,'0');
+    notesBody.textContent=s.dataset.notes||'';
+  }
+  function updateDots(){
+    [...dotsWrap.children].forEach((d,i)=>d.classList.toggle('on',i===cur));
+    const mc=document.getElementById('mCount');
+    if(mc)mc.textContent=String(cur+1).padStart(2,'0')+' / '+String(slides.length).padStart(2,'0');
+    const mp=document.getElementById('mPrev'),mn=document.getElementById('mNext');
+    if(mp)mp.classList.toggle('disabled',cur===0);
+    if(mn)mn.classList.toggle('disabled',cur===slides.length-1);
+  }
+
+  /* ---------- Mobile controls: layout, auto-hide, swipe ---------- */
+  const mPrev=document.getElementById('mPrev'),mNext=document.getElementById('mNext');
+  if(mPrev)mPrev.addEventListener('click',e=>{e.stopPropagation();go(cur-1)});
+  if(mNext)mNext.addEventListener('click',e=>{e.stopPropagation();go(cur+1)});
+  const rh=document.getElementById('rotateHint'),rhDis=document.getElementById('rotateDismiss');
+  if(rhDis)rhDis.addEventListener('click',()=>rh.classList.add('dismissed'));
+  const helpBtn=document.getElementById('helpBtn');
+  if(helpBtn)helpBtn.addEventListener('click',()=>{if(help)help.classList.toggle('on')});
+  if(help)help.addEventListener('click',e=>{if(e.target===help)help.classList.remove('on')});
+
+  const mq=window.matchMedia('(max-width:900px), (hover:none) and (pointer:coarse)');
+  function positionMnav(){
+    const mnavEl=document.getElementById('mnav');
+    if(!mnavEl)return;
+    if(!mq.matches){
+      mnavEl.classList.remove('show','layout-side','layout-bottom');
+      return;
+    }
+    const s=Math.min(window.innerWidth/1920,window.innerHeight/1080);
+    const gutterY=(window.innerHeight - 1080*s)/2;
+    const gutterX=(window.innerWidth  - 1920*s)/2;
+    const useSide=(gutterY < 60) && (gutterX >= 56);
+    mnavEl.classList.add('show');
+    mnavEl.classList.toggle('layout-side',useSide);
+    mnavEl.classList.toggle('layout-bottom',!useSide);
+  }
+  positionMnav();
+  window.addEventListener('resize',positionMnav);
+  window.addEventListener('orientationchange',()=>setTimeout(positionMnav,200));
+
+  let hideTimer=null;
+  function showMnav(){
+    const mnavEl=document.getElementById('mnav');
+    if(!mnavEl||!mq.matches)return;
+    mnavEl.classList.remove('hidden');
+    clearTimeout(hideTimer);
+    hideTimer=setTimeout(()=>mnavEl.classList.add('hidden'),3200);
+  }
+  ['touchstart','pointerdown','keydown'].forEach(ev=>
+    document.addEventListener(ev,showMnav,{passive:true})
+  );
+  showMnav();
+
+  let tStartX=0,tStartY=0,tStartT=0,tracking=false;
+  const stageEl=document.querySelector('.stage');
+  stageEl.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    tStartX=e.touches[0].clientX;tStartY=e.touches[0].clientY;tStartT=Date.now();tracking=true;
+  },{passive:true});
+  stageEl.addEventListener('touchend',e=>{
+    if(!tracking)return;tracking=false;
+    const t=e.changedTouches[0];
+    const dx=t.clientX-tStartX, dy=t.clientY-tStartY, dt=Date.now()-tStartT;
+    if(dt>700)return;
+    const rotated=document.body.dataset.rotated==='1';
+    if(rotated){
+      if(Math.abs(dy)<48||Math.abs(dy)<Math.abs(dx)*1.2)return;
+      if(dy<0)go(cur+1);else go(cur-1);
+    } else {
+      if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.2)return;
+      if(dx<0)go(cur+1);else go(cur-1);
+    }
+  },{passive:true});
+
+  window.addEventListener('keydown',e=>{
+    /* Arabic deck reads right-to-left, so "forward" is leftward:
+       ← advances to the next slide, → goes back to the previous one. */
+    if(['ArrowLeft','PageDown'].includes(e.key)){go(cur+1)}
+    else if(e.key===' '){e.preventDefault();go(cur+1)}
+    else if(['ArrowRight','PageUp'].includes(e.key))go(cur-1);
+    else if(e.key==='Home')go(0);
+    else if(e.key==='End')go(slides.length-1);
+    else if(e.key==='n'||e.key==='N')notes.classList.toggle('on');
+    else if(e.key==='?'||(e.shiftKey&&e.key==='/')){if(help)help.classList.toggle('on')}
+    else if(e.key==='Escape'){if(help)help.classList.remove('on');notes.classList.remove('on')}
+  });
+
+  go(0);
+})();
+</script>
+
+<script>
+(function(){
+  var gate=document.getElementById('gate'); if(!gate) return;
+  var slide=gate.closest('.slide'); var timers=[];
+  function clear(){timers.forEach(clearTimeout);timers=[];}
+  function at(ms,p){timers.push(setTimeout(function(){gate.dataset.phase=p;},ms));}
+  function run(){
+    clear(); gate.dataset.phase='idle';
+    at(700,'travel'); at(1950,'run'); at(3350,'fail'); at(4250,'reject');
+    at(5650,'travel2'); at(6800,'run2'); at(8100,'pass'); at(8900,'commit');
+    timers.push(setTimeout(run,11200));
+  }
+  new MutationObserver(function(){
+    if(slide.classList.contains('is-active')) run(); else { clear(); gate.dataset.phase='idle'; }
+  }).observe(slide,{attributes:true,attributeFilter:['class']});
+  if(slide.classList.contains('is-active')) run();
+})();
+</script>
+</body>
+</html>
