@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>دليل: فعّل بوّابة الفحص (pre-commit) · وثبة</title>
+<meta name="description" content="دليل عملي لغير المبرمجين: كيف تفعّل خطّاف git pre-commit يمنع حفظ أي كود قبل ما تنجح الاختبارات — مع برومبت جاهز تلصقه لوكيلك." />
+<link rel="icon" type="image/png" href="assets/favicon.png" />
+<link rel="apple-touch-icon" href="assets/favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --paper:#FBF8F2; --card:#FFFFFF; --cream:#F4F1EA; --code:#F6F2E9;
+  --ink:#00131F; --ink-soft:#33444C; --muted:#6A7A82;
+  --brand:#FF5B05; --hair:rgba(0,19,31,.12); --hair-soft:rgba(0,19,31,.07);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:"Noto Kufi Arabic",sans-serif; line-height:1.7;
+  font-size:clamp(16px,1.05rem,19px); -webkit-font-smoothing:antialiased;
+}
+.latin,.mono{font-family:"JetBrains Mono",monospace;direction:ltr;unicode-bidi:isolate}
+a{color:inherit}
+::selection{background:rgba(255,91,5,.22)}
+:focus-visible{outline:2.5px solid var(--brand); outline-offset:3px; border-radius:4px}
+
+.wrap{max-width:840px; margin:0 auto; padding:clamp(28px,5vw,64px) clamp(20px,5vw,40px) 80px}
+
+/* ---- header ---- */
+.top{display:flex; align-items:center; justify-content:space-between; gap:16px; padding-bottom:clamp(34px,6vw,56px)}
+.top img{height:38px; width:auto; display:block}
+.top .home{font-family:"JetBrains Mono",monospace; font-size:12px; letter-spacing:.18em; text-transform:uppercase;
+  color:var(--muted); text-decoration:none; border:1px solid var(--hair); border-radius:999px; padding:8px 15px; transition:color .2s,border-color .2s}
+.top .home:hover{color:var(--brand); border-color:var(--brand)}
+
+.eyebrow{font-family:"JetBrains Mono",monospace; font-size:13px; letter-spacing:.26em; text-transform:uppercase;
+  color:var(--brand); display:flex; align-items:center; gap:11px; margin-bottom:20px}
+.eyebrow::before{content:""; width:30px; height:2px; background:var(--brand); display:inline-block}
+h1{font-weight:900; font-size:clamp(33px,6.4vw,60px); line-height:1.08; letter-spacing:-.02em; margin:0 0 22px}
+h1 .accent{color:var(--brand)}
+.lede{font-size:clamp(18px,2.4vw,23px); color:var(--ink-soft); max-width:46ch; margin:0}
+
+/* ---- the prompt card (signature) ---- */
+.prompt{
+  margin:clamp(36px,6vw,56px) 0; background:var(--card); border:1px solid var(--hair);
+  border-radius:22px; box-shadow:0 30px 70px rgba(0,19,31,.10); overflow:hidden;
+  position:relative;
+}
+.prompt::before{content:""; position:absolute; inset-block:0; inset-inline-start:0; width:6px; background:var(--brand)}
+.prompt-head{display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+  padding:20px clamp(20px,4vw,30px); border-bottom:1px solid var(--hair-soft)}
+.prompt-tag{font-family:"JetBrains Mono",monospace; font-size:13px; letter-spacing:.16em; text-transform:uppercase;
+  color:var(--ink); display:flex; align-items:center; gap:10px}
+.prompt-tag .dot{width:9px; height:9px; border-radius:50%; background:var(--brand)}
+.prompt-tag .ar{font-family:"Noto Kufi Arabic",sans-serif; letter-spacing:0; text-transform:none; color:var(--muted); font-size:14px}
+.seg{display:inline-flex; background:var(--cream); border-radius:999px; padding:3px; gap:2px}
+.seg button{font-family:"JetBrains Mono",monospace; font-size:12.5px; letter-spacing:.06em; border:0; background:transparent;
+  color:var(--ink-soft); padding:7px 15px; border-radius:999px; cursor:pointer; transition:background .2s,color .2s}
+.seg button[aria-pressed="true"]{background:var(--ink); color:#fff}
+.prompt-body{padding:clamp(18px,3.5vw,26px) clamp(20px,4vw,30px) clamp(20px,4vw,28px)}
+.prompt-intro{font-size:16px; color:var(--ink-soft); margin:0 0 16px}
+pre.md{margin:0; background:var(--code); border:1px solid var(--hair-soft); border-radius:14px;
+  padding:clamp(16px,3vw,24px); font-family:"JetBrains Mono",monospace; font-size:clamp(13px,1.7vw,14.5px);
+  line-height:1.85; color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; tab-size:2}
+pre.md[data-dir="rtl"]{direction:rtl; text-align:right}
+pre.md[data-dir="ltr"]{direction:ltr; text-align:left}
+pre.md[hidden]{display:none}
+pre.md code, pre.md .tick{background:rgba(255,91,5,.12); color:#b8410a; border-radius:5px; padding:1px 6px; font-weight:600}
+.copy{margin-top:18px; width:100%; display:inline-flex; align-items:center; justify-content:center; gap:11px;
+  font-family:"Noto Kufi Arabic",sans-serif; font-weight:700; font-size:18px; cursor:pointer;
+  background:var(--brand); color:#00131F; border:0; border-radius:13px; padding:16px 22px;
+  transition:transform .12s ease, filter .2s ease}
+.copy:hover{filter:brightness(1.05)}
+.copy:active{transform:translateY(1px)}
+.copy.done{background:#1c7a3e; color:#fff}
+.copy svg{width:19px; height:19px; flex:none}
+
+/* ---- steps ---- */
+.section-label{font-family:"JetBrains Mono",monospace; font-size:13px; letter-spacing:.24em; text-transform:uppercase;
+  color:var(--muted); margin:clamp(40px,7vw,64px) 0 8px}
+.section-h{font-weight:800; font-size:clamp(24px,4vw,32px); letter-spacing:-.01em; margin:0 0 6px}
+.section-sub{color:var(--ink-soft); margin:0 0 28px; max-width:52ch}
+.step{display:grid; grid-template-columns:auto 1fr; gap:clamp(16px,3vw,26px); align-items:start;
+  padding:22px 0; border-top:1px solid var(--hair-soft)}
+.step .n{font-family:"JetBrains Mono",monospace; font-weight:700; font-size:clamp(22px,4vw,30px);
+  color:var(--brand); line-height:1; padding-top:4px; min-width:2.2ch}
+.step h3{margin:0 0 7px; font-size:clamp(19px,2.6vw,22px); font-weight:700}
+.step p{margin:0 0 12px; color:var(--ink-soft)}
+.cmd{display:flex; align-items:center; gap:10px; background:var(--ink); color:#EAF2F6; border-radius:11px;
+  padding:13px 16px; font-family:"JetBrains Mono",monospace; font-size:clamp(12.5px,1.8vw,14px); direction:ltr;
+  overflow-x:auto; white-space:nowrap}
+.cmd .p{color:var(--brand); user-select:none}
+
+/* ---- notes ---- */
+.notes{margin-top:clamp(40px,7vw,60px); background:var(--cream); border-radius:18px; padding:clamp(22px,4vw,34px)}
+.notes h2{margin:0 0 16px; font-size:clamp(20px,3vw,25px); font-weight:800}
+.notes ul{margin:0; padding:0; list-style:none; display:grid; gap:15px}
+.notes li{display:grid; grid-template-columns:auto 1fr; gap:13px; align-items:start; color:var(--ink-soft); font-size:16.5px}
+.notes li b{color:var(--ink); font-weight:700}
+.notes .mk{width:24px; height:24px; flex:none; border-radius:7px; background:#fff; border:1px solid var(--hair);
+  display:grid; place-items:center; color:var(--brand); font-weight:800; margin-top:2px; font-size:14px}
+
+/* ---- footer ---- */
+footer{margin-top:clamp(48px,8vw,72px); padding-top:26px; border-top:1px solid var(--hair);
+  display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap}
+footer .left{font-family:"JetBrains Mono",monospace; font-size:13px; letter-spacing:.22em; color:var(--muted)}
+footer .links{display:flex; gap:10px; flex-wrap:wrap}
+footer a.btn{text-decoration:none; font-size:15px; font-weight:600; color:var(--ink); border:1px solid var(--hair);
+  border-radius:999px; padding:9px 18px; transition:color .2s,border-color .2s,background .2s}
+footer a.btn:hover{color:#fff; background:var(--brand); border-color:var(--brand)}
+footer a.btn.ghost:hover{color:var(--brand); background:transparent; border-color:var(--brand)}
+
+/* ---- load motion ---- */
+.reveal{opacity:0; transform:translateY(14px); animation:rise .8s cubic-bezier(.2,.8,.2,1) forwards}
+.reveal.d1{animation-delay:.06s}.reveal.d2{animation-delay:.16s}.reveal.d3{animation-delay:.26s}
+@keyframes rise{to{opacity:1; transform:none}}
+@media (prefers-reduced-motion:reduce){.reveal{animation:none; opacity:1; transform:none}}
+
+@media (max-width:560px){
+  .step{grid-template-columns:1fr; gap:8px}
+  .step .n{padding-top:0}
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <div class="top reveal">
+    <img src="assets/logo-dark.webp" alt="وثبة" />
+    <a class="home" href="index.html">← العرض</a>
+  </div>
+
+  <header>
+    <div class="eyebrow reveal">دليل عملي · GIT PRE-COMMIT</div>
+    <h1 class="reveal d1">خلِّ الاختبارات <span class="accent">تحرس كودك</span> قبل كل حفظ.</h1>
+    <p class="lede reveal d2">بوّابة بسيطة تشتغل تلقائي: ما ينحفظ أي تغيير (commit) إلا بعد ما تنجح كل الاختبارات — حتى لو الوكيل هو اللي يكتب الكود. أسهل طريق تحت، انسخه ولصّقه لوكيلك.</p>
+  </header>
+
+  <!-- SIGNATURE: copy-paste prompt for the AI agent -->
+  <section class="prompt reveal d3" aria-label="برومبت جاهز للوكيل">
+    <div class="prompt-head">
+      <div class="prompt-tag"><span class="dot"></span>PROMPT <span class="ar">· الصقه لوكيلك</span></div>
+      <div class="seg" role="group" aria-label="لغة البرومبت">
+        <button id="tab-ar" aria-pressed="true" onclick="setLang('ar')">عربي</button>
+        <button id="tab-en" aria-pressed="false" onclick="setLang('en')">EN</button>
+      </div>
+    </div>
+    <div class="prompt-body">
+      <p class="prompt-intro">انسخ هذا النص كامل ولصّقه في محادثة وكيلك (Claude Code، Cursor، أي وكيل) داخل مشروعك:</p>
+<pre class="md" id="md-ar" data-dir="rtl"># المهمة: ركّب بوّابة فحص قبل كل حفظ (git pre-commit hook)
+
+أبغى ما ينحفظ أي كود (commit) في مشروعي إلا بعد ما تنجح كل الاختبارات. سوِّ التالي:
+
+1. تأكّد إن في مشروعي اختبارات. إذا ما فيه، اكتب اختبارات بسيطة لأهم الميزات أول، وقول لي وش غطّيت.
+2. أنشئ ملف `.git/hooks/pre-commit` وحط فيه أمر تشغيل الاختبارات المناسب للغة مشروعي (مثل `npm test` أو `pytest` أو `go test ./...`). لازم الأمر يرجّع كود خروج غير صفري إذا طاح أي اختبار.
+3. خلِّ الملف قابل للتنفيذ: `chmod +x .git/hooks/pre-commit`.
+4. اختبرها عمليًا: سوِّ commit وفيه اختبار فاشل وتأكّد إنه انمنع، بعدها صلّح وأعد المحاولة وتأكّد إنه انحفظ.
+
+أخيرًا: لخّص لي وش سوّيت، ووش الأمر اللي حطّيته، وكيف أتأكّد إنه شغّال.</pre>
+<pre class="md" id="md-en" data-dir="ltr" hidden># Task: set up a pre-commit gate (git pre-commit hook)
+
+I want every commit in my project to be blocked unless all tests pass. Please:
+
+1. Check that my project has tests. If it doesn't, write simple tests for the most important features first, and tell me what you covered.
+2. Create `.git/hooks/pre-commit` and put the right test command for my project's language in it (e.g. `npm test`, `pytest`, or `go test ./...`). The command must exit non-zero when any test fails.
+3. Make it executable: `chmod +x .git/hooks/pre-commit`.
+4. Test it for real: make a commit with a failing test and confirm it's blocked, then fix it and confirm the commit goes through.
+
+Finally: summarize what you did, the exact command you added, and how I can confirm it works.</pre>
+      <button class="copy" id="copyBtn" onclick="copyPrompt()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span id="copyLabel">انسخ البرومبت</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Manual steps -->
+  <div class="section-label">تبيها بيدك؟</div>
+  <h2 class="section-h">ثلاث خطوات، ودقيقة وحدة.</h2>
+  <p class="section-sub">نفس اللي يسوّيه الوكيل فوق — بأوامر git الأصلية، بدون أي أداة زيادة، وبأي لغة.</p>
+
+  <div class="step">
+    <div class="n">01</div>
+    <div>
+      <h3>افتح ملف الخطّاف</h3>
+      <p>كل مستودع git فيه مجلد مخفي اسمه <span class="mono">.git/hooks</span>. افتح فيه ملف <span class="mono">pre-commit</span> (أنشئه إذا ما كان موجود).</p>
+      <div class="cmd"><span class="p">$</span> nano .git/hooks/pre-commit</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">02</div>
+    <div>
+      <h3>حط أمر اختبارك</h3>
+      <p>سطر واحد يشغّل اختباراتك. أي أمر — المهم يرجّع خطأ إذا طاح اختبار. اختر اللي يناسب لغتك:</p>
+      <div class="cmd"><span class="p">#!/bin/sh</span>&nbsp;&nbsp;npm test&nbsp;&nbsp;<span class="p"># أو</span>&nbsp;pytest&nbsp;&nbsp;<span class="p"># أو</span>&nbsp;go test ./...</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">03</div>
+    <div>
+      <h3>خلّه قابل للتنفيذ</h3>
+      <p>أمر وحد يخلّي git يشغّل الملف. وخلاص — صار عندك حارس يشتغل قبل كل <span class="mono">commit</span>.</p>
+      <div class="cmd"><span class="p">$</span> chmod +x .git/hooks/pre-commit</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">04</div>
+    <div>
+      <h3>جرّبها</h3>
+      <p>سوِّ <span class="mono">commit</span> وفيه اختبار فاشل: بتشوف الحفظ <b>انمنع</b>. صلّح، وأعد — بينحفظ. هذي البوّابة وهي تشتغل.</p>
+      <div class="cmd"><span class="p">$</span> git commit -m "test" &nbsp;<span class="p"># ✕ blocked حتى تنجح الاختبارات</span></div>
+    </div>
+  </div>
+
+  <!-- Good to know -->
+  <section class="notes">
+    <h2>قبل ما تبدأ — ثلاث نقاط</h2>
+    <ul>
+      <li><span class="mk">!</span><div><b>البوّابة تحتاج اختبارات.</b> هي تشغّل اختباراتك الموجودة؛ إذا ما عندك، اطلب من وكيلك يكتب اختبارات لأهم الميزات أول.</div></li>
+      <li><span class="mk">↺</span><div><b>تقدر تتخطّاها عند الحاجة.</b> الأمر <span class="mono">git commit --no-verify</span> يتجاوز الفحص — فهي ضمان «مفعّل افتراضي»، مو قفل نهائي.</div></li>
+      <li><span class="mk">⌘</span><div><b>تشتغل بأي لغة.</b> <span class="mono">pre-commit</span> جزء من git نفسه — Python أو JavaScript أو Go أو غيرها، نفس الطريقة.</div></li>
+    </ul>
+  </section>
+
+  <footer>
+    <div class="left">WATHBA.SA</div>
+    <div class="links">
+      <a class="btn ghost" href="index.html">↳ ارجع للعرض</a>
+      <a class="btn" href="https://heyform.ploy.jsa.sa/form/amgPk1rB" target="_blank" rel="noopener">شاركنا رأيك</a>
+    </div>
+  </footer>
+
+</main>
+
+<script>
+  function setLang(lang){
+    var ar = lang === 'ar';
+    document.getElementById('md-ar').hidden = !ar;
+    document.getElementById('md-en').hidden = ar;
+    document.getElementById('tab-ar').setAttribute('aria-pressed', ar);
+    document.getElementById('tab-en').setAttribute('aria-pressed', !ar);
+    document.documentElement.dataset.promptLang = lang;
+  }
+  function copyPrompt(){
+    var active = document.querySelector('pre.md:not([hidden])');
+    var text = active ? active.textContent : '';
+    var btn = document.getElementById('copyBtn'), label = document.getElementById('copyLabel');
+    function ok(){ btn.classList.add('done'); label.textContent = 'تم النسخ ✓'; setTimeout(function(){ btn.classList.remove('done'); label.textContent = 'انسخ البرومبت'; }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(ok).catch(fallback);
+    } else { fallback(); }
+    function fallback(){
+      try{ var t=document.createElement('textarea'); t.value=text; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); document.execCommand('copy'); document.body.removeChild(t); ok(); }
+      catch(e){ label.textContent='انسخ يدويًا'; }
+    }
+  }
+</script>
+</body>
+</html>
