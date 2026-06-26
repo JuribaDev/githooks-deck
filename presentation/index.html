@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<!-- never serve a stale deck while you're iterating on it -->
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="theme-color" content="#00131F" />
@@ -38,8 +41,8 @@ body[data-bg="dark"]{background:var(--dark)}
 body[data-bg="brand"]{background:var(--brand)}
 body[data-bg="cover"]{background:var(--dark)}
 body[data-bg="light"]{background:var(--cream)}
-.stage{position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center}
-.deck{position:relative;width:var(--slide-w);height:var(--slide-h);transform-origin:center center;background:var(--paper);box-shadow:0 40px 120px rgba(0,19,31,.55)}
+.stage{position:relative;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:transparent}
+.deck{position:absolute;top:0;left:0;width:var(--slide-w);height:var(--slide-h);transform-origin:0 0;background:var(--paper);box-shadow:0 40px 120px rgba(0,19,31,.55)}
 .slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .6s ease;background:var(--paper);overflow:hidden}
 .slide.is-active{opacity:1;visibility:visible;z-index:2}
 .slide.dark{background:var(--dark);color:var(--cream)}
@@ -283,6 +286,7 @@ body[data-bg="dark"] .hud img.logo.on-dark{display:block}
 .mnav.hidden{opacity:0}
 .mnav.hidden .mbtn,.mnav.hidden .mcount{pointer-events:none}
 .mnav .mbtn{position:absolute;pointer-events:auto;width:50px;height:50px;border-radius:50%;border:1px solid rgba(0,19,31,.10);background:rgba(255,255,255,.92);color:var(--ink);font-family:"JetBrains Mono",monospace;font-size:22px;font-weight:600;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,19,31,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .18s ease,background .25s ease,opacity .25s ease;padding:0;line-height:1}
+.mnav .mbtn .chev{width:18px;height:18px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round;display:block}
 .mnav .mbtn.disabled{opacity:.32;pointer-events:none}
 .mnav .mcount{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;min-width:74px;height:34px;padding:0 16px;border-radius:999px;background:rgba(255,255,255,.85);color:var(--ink);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.22em;border:1px solid rgba(0,19,31,.06);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);direction:ltr}
 .mnav.layout-side .mbtn.prev{right:max(10px,env(safe-area-inset-right));top:50%;transform:translateY(-50%)}
@@ -291,21 +295,15 @@ body[data-bg="dark"] .hud img.logo.on-dark{display:block}
 .mnav.layout-side .mbtn.next:active{transform:translateY(-50%) scale(.9);background:rgba(255,255,255,1)}
 .mnav.layout-side .mcount{left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%)}
 .mnav.layout-bottom .mbtn{bottom:max(22px,env(safe-area-inset-bottom))}
-.mnav.layout-bottom .mbtn.prev{right:calc(50% + 46px)}
-.mnav.layout-bottom .mbtn.next{left:calc(50% + 46px)}
+/* RTL: forward is leftward — keep NEXT on the left, PREV on the right (matches ← = next) */
+.mnav.layout-bottom .mbtn.next{right:calc(50% + 46px)}
+.mnav.layout-bottom .mbtn.prev{left:calc(50% + 46px)}
 .mnav.layout-bottom .mbtn:active{transform:scale(.9);background:rgba(255,255,255,1)}
 .mnav.layout-bottom .mcount{left:50%;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 8px);transform:translateX(-50%)}
 
 .swipeHint{position:fixed;bottom:max(96px,calc(env(safe-area-inset-bottom) + 86px));left:50%;transform:translateX(-50%);z-index:69;pointer-events:none;display:none;font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:rgba(245,243,238,.82);background:rgba(0,19,31,.5);padding:7px 16px;border-radius:999px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:swipeFade 4.6s ease forwards}
 @keyframes swipeFade{0%,70%{opacity:1}100%{opacity:0}}
 
-.rotateHint{position:fixed;inset:0;z-index:80;background:linear-gradient(160deg,#00233A 0%,#00131F 100%);color:var(--cream);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:40px;font-family:"Noto Kufi Arabic",sans-serif;direction:rtl}
-.rotateHint .ric{width:84px;height:84px;border:2px solid var(--brand);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:42px;margin-bottom:28px;animation:rotateNudge 2.4s ease-in-out infinite;transform-origin:center;color:var(--brand)}
-@keyframes rotateNudge{0%,60%,100%{transform:rotate(0)}30%{transform:rotate(-90deg)}}
-.rotateHint h3{font-size:28px;font-weight:800;color:#fff;margin-bottom:10px;letter-spacing:-.01em}
-.rotateHint p{font-size:15px;line-height:1.7;color:#9FB4BF;max-width:280px;margin-bottom:24px}
-.rotateHint button{margin-top:10px;background:var(--brand);border:none;color:var(--on-brand);font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.24em;text-transform:uppercase;padding:13px 24px;border-radius:4px;cursor:pointer;-webkit-tap-highlight-color:transparent;font-weight:700}
-.rotateHint button:active{background:var(--brand-press)}
 
 /* Mobile / touch adjustments */
 @media (max-width:900px), (hover:none) and (pointer:coarse){
@@ -315,13 +313,10 @@ body[data-bg="dark"] .hud img.logo.on-dark{display:block}
   .notes{font-size:14px;padding:14px 18px;max-height:50vh}
   .notes .nh{font-size:11px}
 }
-body[data-rotated="1"] .rotateHint{display:none !important}
-body[data-rotated="1"] .mnav{display:none !important}
-body[data-rotated="1"] .deck{box-shadow:0 0 60px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.04)}
-body[data-rotated="1"] .swipeHint{display:block;top:50%;bottom:auto;left:max(18px,env(safe-area-inset-left));right:auto;transform-origin:center center;transform:translateY(-50%) rotate(-90deg);white-space:nowrap;font-size:9.5px;letter-spacing:.36em;padding:7px 14px}
-@media (max-width:768px) and (orientation:portrait){
-  .rotateHint:not(.dismissed){display:flex}
-}
+/* Rotation mode removed — the deck scales upright to fit on every screen, so
+   there is no "turn your phone" prompt. The .rotateHint markup is gone. */
+.swipeHint{display:none}
+@media (max-width:900px), (hover:none) and (pointer:coarse){.swipeHint{display:block}}
 
 /* ============================================================
    LIGHT-MODE DELIVERY — the wathba deck always ships light.
@@ -384,9 +379,6 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
 /* Presenter chrome → light */
 .notes{background:#FFFFFF;color:var(--ink);border-top:3px solid var(--brand);box-shadow:0 -14px 40px rgba(17,17,19,.14)}
 .notes .nh{color:var(--brand)}
-.rotateHint{background:linear-gradient(160deg,#FFFFFF,#F5F3EE)}
-.rotateHint h3{color:var(--ink)}
-.rotateHint p{color:var(--ink-soft)}
 
 /* ===== Shortcuts: the ? overlay + a small "?" affordance ===== */
 .helpBtn{position:fixed;bottom:14px;left:14px;z-index:65;width:34px;height:34px;border-radius:50%;
@@ -799,18 +791,11 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
 <div class="progressDots" id="dots"></div>
 
 <div class="mnav" id="mnav" aria-label="تنقّل الشرائح">
-  <button class="mbtn prev" id="mPrev" type="button" aria-label="السابق">›</button>
-  <button class="mbtn next" id="mNext" type="button" aria-label="التالي">‹</button>
+  <button class="mbtn prev" id="mPrev" type="button" aria-label="السابق"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+  <button class="mbtn next" id="mNext" type="button" aria-label="التالي"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
   <div class="mcount" id="mCount">01 / 03</div>
 </div>
 <div class="swipeHint" id="swipeHint">اسحب للتنقّل · swipe to navigate</div>
-
-<div class="rotateHint" id="rotateHint" role="dialog" aria-label="نصيحة العرض">
-  <div class="ric">⟳</div>
-  <h3>أفضل تجربة عرض</h3>
-  <p>اقلب الجهاز أفقيًا لمشاهدة الشرائح بحجم أكبر وأوضح.</p>
-  <button type="button" id="rotateDismiss">متابعة كما هو</button>
-</div>
 
 <!-- Shortcuts overlay (press ?) -->
 <div class="helpOverlay" id="help" role="dialog" aria-label="اختصارات العرض">
@@ -850,20 +835,20 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
     dotsWrap.appendChild(d);
   });
 
-  const portraitMq=window.matchMedia('(max-width:900px) and (orientation:portrait)');
+  /* Mobile-responsive scaling: the upright 16:9 deck is scaled to FIT the
+     viewport — never rotated. Tighter padding on phones; on a narrow portrait
+     screen the deck sits near the top so the controls stay reachable below it. */
   function scale(){
-    const stage=document.querySelector('.stage');
-    const w=stage.clientWidth, h=stage.clientHeight;
     const deck=document.getElementById('deck');
-    if(portraitMq.matches){
-      const s=Math.min(h/1920, w/1080);
-      deck.style.transform='rotate(-90deg) scale('+s+')';
-      document.body.dataset.rotated='1';
-    } else {
-      const s=Math.min(w/1920, h/1080);
-      deck.style.transform='scale('+s+')';
-      if(document.body.dataset.rotated)delete document.body.dataset.rotated;
-    }
+    const pad=window.matchMedia('(max-width:860px)').matches?12:28;
+    const vw=window.innerWidth-pad*2, vh=window.innerHeight-pad*2;
+    const s=Math.max(Math.min(vw/1920, vh/1080),0.1);
+    const deckW=1920*s, deckH=1080*s;
+    const narrowPortrait=window.innerWidth<=860 && window.innerHeight>window.innerWidth;
+    const left=Math.max(pad,(window.innerWidth-deckW)/2);
+    const top=Math.max(pad, narrowPortrait ? (window.innerHeight-deckH)*0.2 : (window.innerHeight-deckH)/2);
+    deck.style.transform='translate('+left+'px,'+top+'px) scale('+s+')';
+    document.body.classList.toggle('is-portrait', narrowPortrait);
   }
   window.addEventListener('resize',scale);
   window.addEventListener('orientationchange',()=>setTimeout(scale,160));
@@ -909,8 +894,6 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
   const mPrev=document.getElementById('mPrev'),mNext=document.getElementById('mNext');
   if(mPrev)mPrev.addEventListener('click',e=>{e.stopPropagation();go(cur-1)});
   if(mNext)mNext.addEventListener('click',e=>{e.stopPropagation();go(cur+1)});
-  const rh=document.getElementById('rotateHint'),rhDis=document.getElementById('rotateDismiss');
-  if(rhDis)rhDis.addEventListener('click',()=>rh.classList.add('dismissed'));
   const helpBtn=document.getElementById('helpBtn');
   if(helpBtn)helpBtn.addEventListener('click',()=>{if(help)help.classList.toggle('on')});
   if(help)help.addEventListener('click',e=>{if(e.target===help)help.classList.remove('on')});
@@ -959,14 +942,9 @@ body[data-bg="cover"],body[data-bg="dark"]{background:var(--cream)}
     const t=e.changedTouches[0];
     const dx=t.clientX-tStartX, dy=t.clientY-tStartY, dt=Date.now()-tStartT;
     if(dt>700)return;
-    const rotated=document.body.dataset.rotated==='1';
-    if(rotated){
-      if(Math.abs(dy)<48||Math.abs(dy)<Math.abs(dx)*1.2)return;
-      if(dy<0)go(cur+1);else go(cur-1);
-    } else {
-      if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.2)return;
-      if(dx<0)go(cur+1);else go(cur-1);
-    }
+    /* RTL: swipe-left = next, swipe-right = prev (matches ← = next) */
+    if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.2)return;
+    if(dx<0)go(cur+1);else go(cur-1);
   },{passive:true});
 
   window.addEventListener('keydown',e=>{

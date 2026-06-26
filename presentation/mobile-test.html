@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>wathba deck · responsive contact sheet</title>
+<style>
+  body{margin:0;background:#1b1f24;font-family:ui-monospace,Menlo,monospace;
+       display:flex;gap:34px;padding:34px;align-items:flex-start}
+  .frame{display:flex;flex-direction:column;gap:10px;align-items:center}
+  .lbl{color:#e7e7e7;font-size:13px;letter-spacing:.04em}
+  .lbl b{color:#FF5B05}
+  .dev{border:7px solid #000;border-radius:20px;overflow:hidden;
+       box-shadow:0 18px 60px rgba(0,0,0,.55);background:#000}
+  iframe{border:0;display:block;background:#F5F3EE}
+  .phoneP iframe{width:390px;height:844px}
+  .phoneL iframe{width:844px;height:390px}
+  .tablet iframe{width:768px;height:1024px}
+</style></head>
+<body>
+  <div class="frame"><div class="lbl">phone portrait · <b>390×844</b></div>
+    <div class="dev phoneP"><iframe src="index.html"></iframe></div></div>
+  <div class="frame"><div class="lbl">phone landscape · <b>844×390</b></div>
+    <div class="dev phoneL"><iframe src="index.html"></iframe></div>
+    <div class="lbl" style="margin-top:24px">tablet portrait · <b>768×1024</b></div>
+    <div class="dev tablet"><iframe src="index.html"></iframe></div></div>
+</body></html>
